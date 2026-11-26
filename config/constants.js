@@ -1,0 +1,57 @@
+// Shared values. Page titles and messages were read from the QA app on
+// 23 Nov 2026; headings and ready markers on 25 Nov 2026.
+
+const TITLE_SUFFIX = ' — Bruce Ops';
+
+// Sidebar modules.
+// - `title`: the page title without the suffix.
+// - `landsOn`: where the app redirects.
+// - `ready`: what the page shows once it has rendered: its level-1 heading
+//   (`heading`; true = any), a text inside <main> (`text`) or a button (`button`).
+//   Dashboard, Dispatch and Reports have no level-1 heading.
+// - `placeholder`: the page only says "Planned for … phase".
+const MODULES = [
+  { name: 'Dashboard', path: '/', title: 'Dashboard', ready: { text: 'Planned for Dashboard phase' }, placeholder: true },
+  { name: 'Dispatch', path: '/dispatch', title: 'Dispatch', ready: { button: 'Refresh board' } },
+  // The heading is the week shown, for example "Nov 22 – 28, 2026".
+  { name: 'Schedule', path: '/schedule', title: 'Schedule', ready: { heading: true } },
+  { name: 'Call Booking', path: '/calls', title: 'Call Booking', ready: { heading: 'Calls' } },
+  { name: 'Jobs', path: '/jobs', title: 'Jobs', ready: { heading: 'Jobs' } },
+  // The heading ends with a count, for example "Unsold Estimates 0".
+  { name: 'Follow Up', path: '/follow-up', landsOn: '/follow-up/unsold-estimates', title: 'Unsold Estimates', ready: { heading: /^Unsold Estimates\b/ } },
+  { name: 'Customers', path: '/customers', title: 'Customers', ready: { heading: 'Customers' } },
+  { name: 'Memberships', path: '/memberships', title: 'Memberships', ready: { heading: 'Memberships' } },
+  { name: 'Pricebook', path: '/pricebook', title: 'Services', ready: { heading: 'Services' } },
+  { name: 'Inventory', path: '/inventory', title: 'Inventory Items', ready: { heading: 'Items Overview' } },
+  { name: 'Accounting', path: '/accounting/journal-entries', title: 'Journal Entries', ready: { heading: 'Journal Entries' } },
+  { name: 'Reports', path: '/reports', title: 'Reports', ready: { text: 'Planned for Reports phase' }, placeholder: true },
+  { name: 'Import', path: '/import', title: 'Import', ready: { heading: 'Import' } },
+  { name: 'Settings', path: '/settings', title: 'Settings', ready: { heading: 'Settings' } },
+];
+
+const API = {
+  health: '/api/v1/health',
+  login: '/api/v1/auth/login',
+  refresh: '/api/v1/auth/refresh',
+};
+
+const MESSAGES = {
+  wrongCredentials: 'That username and password do not match.',
+};
+
+const TIMEOUTS = {
+  test: 60_000,
+  expect: 10_000,
+  action: 15_000,
+  navigation: 30_000,
+  signIn: 20_000,
+  /** The setup test gets this much for each sign-in (one per worker slot). */
+  signInPerSlot: 90_000,
+  pageReady: 15_000,
+  /** Longest wait for a page's API calls to finish. */
+  apiSettle: 10_000,
+  /** No API call running for this long counts as finished. */
+  apiQuietWindow: 500,
+};
+
+module.exports = { TITLE_SUFFIX, MODULES, API, MESSAGES, TIMEOUTS };

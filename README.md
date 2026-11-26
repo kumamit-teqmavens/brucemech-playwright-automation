@@ -1,0 +1,233 @@
+# Brucemech Automation
+
+Playwright UI and API tests for the Brucemech CRM ("Bruce Ops") QA environment.
+
+This is a separate project. It reaches the app only through its URL and APIs, and it contains no CRM application files.
+
+**Status:** foundation only. It has the configuration, sign-in setup, fixtures, BasePage, the login and smoke tests, and the safety checks described below. Module scenarios come next.
+
+## Requirements
+
+- Node.js 24. Node 22.19 or later also works.
+- Playwright 1.62.0 browsers. If they aren't cached yet, run `npx playwright install chromium`.
+
+## First-time setup
+
+```powershell
+npm ci
+Copy-Item .env.example .env.qa   # then fill in the logins
+```
+
+- Fill in at least `BM_ADMIN_USERNAME` and `BM_ADMIN_PASSWORD`. A role left empty is skipped.
+- On a PC where Kaspersky scans HTTPS, set `BM_TRUST_SYSTEM_CA=true` (see Troubleshooting).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm test` | Sign-in setup, then every test |
+| `npm run test:smoke` | Setup, then the `@smoke` tests |
+| `npm run test:login` | Setup, then the `@login` tests |
+| `npm run test:headed` | Everything, with the browser visible |
+| `npm run auth` | Only the sign-in setup (refreshes the saved sessions) |
+| `npm run report` | Opens the last HTML report |
+| `npm run scan` | Checks `reports/` for logins and tokens and says whether it is safe to share. `npm run scan -- <folder>` checks other folders. |
+
+Every run ends with a **safety check** printed under the results (see Reports and security).
+
+## Environments
+
+- `BM_ENV` picks the file `.env.<name>`. The default is `qa`.
+- To switch in PowerShell: `$env:BM_ENV='uat'; npm test`.
+- Real environment variables, such as CI secrets, override the file.
+- Each tenant (company) has its own subdomain, so a second tenant gets its own `.env` file.
+
+## Authentication
+
+- **Refresh tokens are single-use.** The app calls `POST /api/v1/auth/refresh` on every page load and gets a new `bruce_rt` cookie (httpOnly, valid 30 days) and a 10-minute access token. A second browser starting from an already-used session gets 401. So:
+  - The `setup` project (`auth/auth.setup.js`) runs before the tests. For every role with credentials, it signs in **once per parallel worker slot** and saves `.auth/<env>-<role>-<slot>.json`. These files are gitignored because they contain tokens.
+  - After each test, the `context` fixture saves the refreshed session back to the slot's file, so the slot's next test starts from the newest token.
+  - With 2 workers, a run signs in twice per role.
+  - Only one run at a time from this folder: runs share the session files (see Known limitations).
+- **Roles are independent.**
+  - A role with no login in `.env.<env>` is skipped, and so are the tests that need it.
+  - If the Field Manager or Technician sign-in fails, that role's tests are skipped and the Admin tests still run. The safety check then names the role and the reason, and marks the run as failed.
+  - If the Admin sign-in fails, the run stops, because most tests need Admin.
+  - Sign-ins are never retried, so a wrong password isn't tried twice (account lockout).
+- **Real logins are typed only while nothing is recorded.**
+  - Sign in with `loginPage.signInAs('admin')`. It refuses to type while trace, video or screenshots are on.
+  - Turn recording off at the top of the test file: `test.use({ trace: 'off', video: 'off', screenshot: 'off' })`. A setting made in the file also wins over `--trace on`, UI mode and the VS Code extension.
+  - `loginPage.signIn({ username, password })` is for made-up values only, like the unknown-user test.
+  - If a sign-in fails, the typed values are cleared before Playwright saves anything about the failure. In worker processes that type a real login, Playwright's text snapshot of the page for failed tests (`error-context.md`) is also switched off: it would include the value of every input.
+  - `locator.fill()` puts the typed value in the report's step title, so logins are set inside the page instead (`fillWithoutReporting`). Never use `fill()` with a real credential.
+- **The QA server limits sign-in and session-refresh calls.**
+  - Above about 20 a minute it answers `429 Too many attempts. Try again in N seconds` (seen 25 Nov 2026). It isn't known yet whether the limit is per user or per network address, so other people on the same network may share it.
+  - Every test that opens the app makes one refresh call; a sign-in makes two.
+  - The app treats a 429 on refresh as signed out: it sends the page to `/login`, the page stays blank, and the signed-out state is stored in localStorage.
+  - So every such call is booked first in `.auth/auth-calls.<env>.json` (`utils/authPacer.js`). When the last minute's budget (`BM_AUTH_CALLS_PER_MINUTE`, default 12) is used up, the test waits before it starts, and the wait is added to its timeout.
+  - The budget is shared, through that file and a lock file next to it, by every process that runs from this folder with the same `BM_ENV`: all workers of a run, the end-of-run rotation, back-to-back runs, and separate runs at the same time (for example a terminal run and the VS Code extension).
+  - It doesn't cover other copies of the project, other PCs or CI, scripts that don't use the fixtures, or people using QA in a browser.
+  - 12 is a conservative, temporary setting until the devs confirm the real limit and whether it is per user or per network.
+  - If a refresh still fails, the test gets a `session-refresh-failed` note, and the slot keeps its last signed-in state for its next test.
+- **Sessions are rotated after every run.** `auth/rotate-sessions.js` (global teardown) refreshes each saved session once, so any session cookie captured in this run's traces no longer works. This is the same refresh the app does on every page load; it doesn't sign anyone out.
+- **No automatic sign-out yet.** Waiting for the devs to confirm whether signing out ends only that session or all of the user's sessions. Until then each run leaves its sessions open on the server (see Known limitations).
+- Brucemech allows several sessions per user, so automation runs don't sign anyone out of their own browser (checked 23 Nov 2026).
+- Tests are signed in as **Admin** by default.
+  - Pick another role with `test.use({ role: 'technician' })`.
+  - Use `test.use({ role: null })` to start signed out.
+  - A test whose role has no saved session is skipped, with the reason shown.
+- Passwords come only from `.env.<env>` or CI secrets.
+- **Second step:** the login page says "Accounts with access to billing or employee records require a second step." The Admin login didn't get one on 23 Nov 2026.
+  - If setup ever fails with "Sign-in did not reach the app" and the headings show a verification screen, the account needs that step.
+  - Options: an automation user without that access, a test bypass from the devs, or a manual session capture (not built yet).
+
+## Test data
+
+- Each run gets an ID such as `261125-1430-k3f` (`BM_RUN_ID`). Each test attempt gets a key such as `t4f1a2`: a short hash of the test's ID, plus `r1`, `r2` … on retries and `x1`, `x2` … on `--repeat-each` copies.
+- The `testData` fixture builds names and emails from both, so two tests (or two attempts of one test) never share a value:
+  - `testData.name('Customer')` gives `AUTO 261125-1430-k3f t4f1a2 Customer 1` (the number counts per label).
+  - `testData.email('customer')` gives `bm.auto.261125-1430-k3f.t4f1a2.customer1@yopmail.com`.
+  - The report notes each test's prefix as `test-data`, so a record in QA can be traced back to its test.
+- Register how to undo every record a test creates:
+  ```js
+  const name = testData.name('Customer');
+  const customer = await api.createCustomer({ name });
+  testData.track({ type: 'customer', name }, async () => {
+    const current = await api.getCustomer(customer.id);
+    testData.assertOwned(current.name); // never change a record this test didn't create
+    await api.deactivateCustomer(customer.id);
+  });
+  ```
+  - `track()` refuses a record whose name or email doesn't carry this test's key, so cleanup can't reach manual QA data or another test's records.
+  - The undo step should load the record again and call `assertOwned()` before changing it.
+  - The undo steps run after the test, last-in, first-out. If one fails, the test gets a `cleanup-failed` note.
+  - Brucemech never hard-deletes, so "undo" means cancel or deactivate.
+- Rules:
+  - Touch only records the run created. Other testers work in QA at the same time.
+  - Find rows by name or code, never by position.
+  - Check changes (deltas), not absolute totals, because shared figures such as stock move under you.
+  - Don't put real people's emails or phone numbers on test records.
+
+## Smoke tests
+
+Each module page must:
+1. open at the expected URL with the expected title;
+2. show its **ready marker**: its main heading, or on pages without one a text or button (`MODULES[].ready` in `config/constants.js`);
+3. let its API calls finish: no `/api/` call running for 0.5 s (`monitor.waitForApiToSettle()`). If that doesn't happen within 10 s, the test fails and names the calls still running;
+4. show no crash screen, and have no failed API call and no uncaught page error.
+
+Why not wait for "network idle": Next.js loads the other pages in the background (13–28 page loads and 80–108 scripts per page, measured 25 Nov 2026). So the network goes idle 5–9 s after a page opens, while the page's own API calls finish 0.4–2 s after it loads.
+
+**Expected API failures** (for example a feature the devs haven't finished) go in `config/knownApiFailures.js`:
+- Each entry names the module, method, path and exact status, with a reason and the bug ID.
+- A call that matches is noted on the test (`expected-api-failure`) instead of failing it. Anything else still fails, including another status on the same path and calls that get no response.
+- If a listed failure stops happening, the passing test gets an `expected-api-failure-not-seen` note, so the entry can be removed.
+- Other tests can declare their own with `monitor.expectApiFailures([...])`.
+
+## Never automate
+
+- Send, Email, SMS, or Create-and-Send actions that reach real people. Brucemech sends emails immediately, with no confirmation dialog.
+- Posting or exporting accounting batches (QuickBooks).
+- One-way settings: inventory tracking activation, the inventory tracking start date, unit-of-measure activation.
+- Saving Managed (billable) technicians.
+- Online payments (GoodLeap, Braintree).
+- The ServiceTitan sandbox.
+
+## Reports and security
+
+| Path | Contents |
+|---|---|
+| `reports/html/` | HTML report |
+| `reports/results.json` | JSON results |
+| `reports/artifacts/` | Traces, screenshots, videos and error context of failed tests |
+
+`reports/`, `test-results/`, `.auth/` and every `.env.*` file except `.env.example` are git-ignored.
+
+**Safety check.** After every run (`reporters/safety-reporter.js`), every file under `reports/` is searched, including the zipped data inside the HTML report and inside traces. It prints counts and file names only, never the values:
+- **Passwords** from `.env.<env>`: must be none.
+- **Session cookies that still work** (the ones in `.auth/`): must be none.
+- **Access tokens**, found by shape (JWT), in `Bearer` headers and in `accessToken` fields: every file holding one is listed with whether its tokens are still valid. They last 10 minutes and can't be revoked.
+- **Older session cookies**: counted and listed per file. They stopped working when the sessions were rotated at the end of the run.
+- **Usernames**: listed for checking but allowed, because the app itself returns them (`GET /api/v1/auth/me`, the employee list).
+
+The run is marked failed if a password or a working session cookie is found, or if a role's sign-in failed. Valid access tokens only give a warning ("not safe to share yet"), because every failed test's trace holds one for up to 10 minutes.
+
+**Before you share a report**, run `npm run scan` (or `npm run scan -- <folder>` for a copied folder). It ends with `Safe to share: yes` or `Safe to share: NO` (exit code 1): NO means a password, a working session cookie, or an access token that is still valid or of unknown expiry. Wait until the time it shows, then scan again.
+
+What a report can still contain:
+- Older session cookies and expired access tokens, in traces of failed tests (and in every trace with `--trace on`).
+- **QA data on screen**: screenshots, videos, traces and `error-context.md` show whatever was on the page, such as customer names and addresses. Share reports only within the team.
+
+## Known limitations
+
+**Concurrent runs**
+- Run one test run at a time from this folder. Two runs at once (two terminals, or a terminal and the VS Code extension) share `.auth/<env>-<role>-<slot>.json`: the second run's setup replaces the first run's sessions, and either run's end-of-run rotation uses up a token the other is still using. Both then fail with 401s.
+- The auth pacer is shared by such runs, but the session files are not separated per run.
+- Separate copies of the project, other PCs and CI have their own session files and their own pacer budget.
+
+**Session cleanup**
+- Nothing signs out yet (waiting for the devs to confirm what sign-out ends). Each full run opens 7 sessions on the server (one per role and worker slot, plus the valid-login test), and they stay valid for up to 30 days.
+- The rotation at the end of a run refreshes the saved sessions; it doesn't end them. The next run's setup replaces the files, and the older sessions are abandoned but still valid on the server until they expire.
+- `.auth/` holds working session cookies between runs. Deleting it removes them from this PC but doesn't end the sessions on the server.
+- The rotation runs after a normal run and after a single Ctrl+C. A second Ctrl+C, a closed terminal, a crash or a killed process skips it, so the session cookies in that run's traces keep working. The next run's setup then only replaces the files (the scan reports those cookies as "older"), and `reports/` is emptied at the start of the next run. Don't share reports from a run that didn't finish.
+- UI mode keeps its own traces in a temporary folder while it's open and rotates the sessions only when you close it. UI mode and `--reporter=…` also skip the end-of-run safety check; run `npm run scan` afterwards.
+
+**Other**
+- Access tokens in traces work for up to 10 minutes and can't be revoked without sign-out.
+- The pacer budget (12 a minute) is an estimate of a limit the devs haven't confirmed. If other people on the same network share the limit, tests can still get 429; they then fail with a `session-refresh-failed` note.
+
+## Structure
+
+```
+playwright.config.js        projects: setup → chromium; reporters; global teardown
+config/env.js               loads .env.<BM_ENV>, checks required values, run ID, roles, session files
+config/constants.js         modules (titles, ready markers), API paths, messages, timeouts
+config/knownApiFailures.js  API failures accepted for now (empty)
+auth/auth.setup.js          signs in per role and worker slot; roles independent; nothing recorded
+auth/rotate-sessions.js     after the run: refreshes each saved session once
+fixtures/index.js           role, per-slot session + save-back, loginPage, app, api, monitor, testData
+pages/BasePage.js           open, waitForReady, readyMarker, expectNoErrorScreen
+pages/LoginPage.js          signInAs (real logins, recording guard), signIn (made-up values)
+pages/components/AppShell.js   main navigation
+api/ApiClient.js            health check (signed-in calls come later)
+data/TestData.js            names and emails per run and test, cleanup register with ownership check
+utils/pageMonitor.js        failed API calls, page errors, expected failures, waitForApiToSettle
+utils/authPacer.js          keeps sign-in and refresh calls under the server's per-minute limit
+utils/artifactScanner.js    searches run output for logins and session tokens
+reporters/safety-reporter.js   the safety check at the end of every run
+scripts/scan-artifacts.js   npm run scan
+utils/logger.js
+tests/login/                signed-out redirect, unknown user, valid Admin login
+tests/smoke/                health API, main navigation, every module page opens cleanly
+```
+
+## Writing a test
+
+```js
+const { test, expect } = require('../../fixtures');
+
+test.describe('Customers', { tag: '@customers' }, () => {
+  test('opens the customer list', async ({ page, monitor }) => {
+    await page.goto('/customers');
+    await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeVisible();
+    await monitor.waitForApiToSettle();
+    monitor.expectHealthy();
+  });
+});
+```
+
+- Use `getByRole` and `getByLabel` locators; the app has no `data-testid` attributes yet.
+- Wait for conditions (a heading, a row, `monitor.waitForApiToSettle()`), not for time. Avoid `waitForTimeout` and `networkidle`.
+- Put tags in the `{ tag }` option. Tags written only in a comment are invisible to `--grep`.
+- One browser context per role in a test: two contexts from the same saved session would share one single-use token.
+- Don't sign out, switch users or close the page inside a signed-in test: the saved session would stop working for the slot's next tests.
+
+## Troubleshooting
+
+- **`self-signed certificate in certificate chain`** on API calls: antivirus HTTPS scanning re-signs traffic with its own root certificate, which Node doesn't trust. Set `BM_TRUST_SYSTEM_CA=true` so Node also trusts the Windows certificate store. Certificates are still checked.
+- **`BM_BASE_URL is not set`**: create `.env.qa` from `.env.example`.
+- **Safety check FAILED with "SIGN-IN FAILED"**: that role's login is wrong, locked, or now needs a second step. Fix `.env.qa` or the account; the other roles' tests have run.
+- **Safety check found a password or a working session cookie**: don't share that report. Delete `reports/`, find which file it was in (the check names it), and fix the cause before running again.
+- **`npm run scan` says `Safe to share: NO` because of access tokens**: wait until the time it shows (at most 10 minutes after the run), then scan again.
+- **"Refusing to type a real login while recording is on"**: add `test.use({ trace: 'off', video: 'off', screenshot: 'off' })` at the top of that test file.
+- **Tests fail with a `session-refresh-failed` note saying 429**: the server's sign-in/refresh limit was reached, possibly by other people on the same network. Wait a minute and run again, or lower `BM_AUTH_CALLS_PER_MINUTE`.

@@ -1,0 +1,20 @@
+node_modules/
+
+# Environment files hold logins. Only the example is committed.
+.env
+.env.*
+!.env.example
+
+# Saved sign-in sessions (contain tokens)
+.auth/
+
+# Run output (reports, traces, screenshots, videos, error context)
+reports/
+test-results/
+playwright-report/
+blob-report/
+
+# Safety net for traces and network recordings saved anywhere else: they hold tokens
+trace.zip
+*.trace.zip
+*.har

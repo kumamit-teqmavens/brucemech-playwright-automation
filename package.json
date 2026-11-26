@@ -1,0 +1,22 @@
+{
+  "name": "brucemech-automation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Playwright UI and API tests for the Brucemech CRM (Bruce Ops) QA environment.",
+  "scripts": {
+    "test": "playwright test",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:login": "playwright test --grep @login",
+    "test:headed": "playwright test --headed",
+    "auth": "playwright test --project=setup",
+    "report": "playwright show-report reports/html",
+    "scan": "node scripts/scan-artifacts.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.0",
+    "dotenv": "^16.6.1"
+  }
+}
