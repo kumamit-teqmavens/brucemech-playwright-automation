@@ -28,6 +28,7 @@ Copy-Item .env.example .env.qa   # then fill in the logins
 | `npm test` | Sign-in setup, then every test |
 | `npm run test:smoke` | Setup, then the `@smoke` tests |
 | `npm run test:login` | Setup, then the `@login` tests |
+| `npx playwright test --grep @call-booking` | Setup, then the Call Booking tests (each run creates a customer in QA) |
 | `npm run test:headed` | Everything, with the browser visible |
 | `npm run auth` | Only the sign-in setup (refreshes the saved sessions) |
 | `npm run report` | Opens the last HTML report |
@@ -41,11 +42,13 @@ Every run ends with a **safety check** printed under the results (see Reports an
 - To switch in PowerShell: `$env:BM_ENV='uat'; npm test`.
 - Real environment variables, such as CI secrets, override the file.
 - Each tenant (company) has its own subdomain, so a second tenant gets its own `.env` file.
+- `.env.qa` points at the automation tenant **BruceMech Automation QA** (`https://brucemech-qa-auto.crm.brucemech.com`, workspace `brucemech-qa-auto`) since 27 Nov 2026. Before that it was the shared manual QA tenant (`qa-tqm`). Its logins must be accounts of that tenant.
+- Saved sessions are kept in a folder per tenant host (`.auth/<host>/`). Changing `BM_BASE_URL` therefore never reuses another tenant's sessions; the next run signs in again. The auth pacer's budget (`.auth/auth-calls.<env>.json`) stays shared, because the server's limit may cover every tenant.
 
 ## Authentication
 
 - **Refresh tokens are single-use.** The app calls `POST /api/v1/auth/refresh` on every page load and gets a new `bruce_rt` cookie (httpOnly, valid 30 days) and a 10-minute access token. A second browser starting from an already-used session gets 401. So:
-  - The `setup` project (`auth/auth.setup.js`) runs before the tests. For every role with credentials, it signs in **once per parallel worker slot** and saves `.auth/<env>-<role>-<slot>.json`. These files are gitignored because they contain tokens.
+  - The `setup` project (`auth/auth.setup.js`) runs before the tests. For every role with credentials, it signs in **once per parallel worker slot** and saves `.auth/<tenant host>/<env>-<role>-<slot>.json`. These files are gitignored because they contain tokens.
   - After each test, the `context` fixture saves the refreshed session back to the slot's file, so the slot's next test starts from the newest token.
   - With 2 workers, a run signs in twice per role.
   - Only one run at a time from this folder: runs share the session files (see Known limitations).
@@ -88,6 +91,9 @@ Every run ends with a **safety check** printed under the results (see Reports an
   - `testData.name('Customer')` gives `AUTO 261125-1430-k3f t4f1a2 Customer 1` (the number counts per label).
   - `testData.email('customer')` gives `bm.auto.261125-1430-k3f.t4f1a2.customer1@yopmail.com`.
   - The report notes each test's prefix as `test-data`, so a record in QA can be traced back to its test.
+- `testData.phone()` gives a fictional US number such as `(202) 555-0142` (555-0100 to 555-0199 are reserved for fiction). It is random and other testers use the same range, so check it isn't on a record yet before relying on that: `CallBookingPage.findUnusedPhone()` searches locations by phone first.
+- `data/customers.js` builds customer data from these (`residentialCustomer(testData)`) and formats addresses the way the customer page shows them.
+- **Records are kept for now.** The Call Booking test creates one customer per run and doesn't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name).
 - Register how to undo every record a test creates:
   ```js
   const name = testData.name('Customer');
@@ -161,7 +167,7 @@ What a report can still contain:
 ## Known limitations
 
 **Concurrent runs**
-- Run one test run at a time from this folder. Two runs at once (two terminals, or a terminal and the VS Code extension) share `.auth/<env>-<role>-<slot>.json`: the second run's setup replaces the first run's sessions, and either run's end-of-run rotation uses up a token the other is still using. Both then fail with 401s.
+- Run one test run at a time from this folder. Two runs at once (two terminals, or a terminal and the VS Code extension) share `.auth/<tenant host>/<env>-<role>-<slot>.json`: the second run's setup replaces the first run's sessions, and either run's end-of-run rotation uses up a token the other is still using. Both then fail with 401s.
 - The auth pacer is shared by such runs, but the session files are not separated per run.
 - Separate copies of the project, other PCs and CI have their own session files and their own pacer budget.
 
@@ -169,6 +175,7 @@ What a report can still contain:
 - Nothing signs out yet (waiting for the devs to confirm what sign-out ends). Each full run opens 7 sessions on the server (one per role and worker slot, plus the valid-login test), and they stay valid for up to 30 days.
 - The rotation at the end of a run refreshes the saved sessions; it doesn't end them. The next run's setup replaces the files, and the older sessions are abandoned but still valid on the server until they expire.
 - `.auth/` holds working session cookies between runs. Deleting it removes them from this PC but doesn't end the sessions on the server.
+- Sessions of a tenant the project no longer points at (for example the old `qa-tqm` files directly in `.auth/`) are no longer used, rotated or checked by the safety scan. They stay valid on the server until they expire (30 days).
 - The rotation runs after a normal run and after a single Ctrl+C. A second Ctrl+C, a closed terminal, a crash or a killed process skips it, so the session cookies in that run's traces keep working. The next run's setup then only replaces the files (the scan reports those cookies as "older"), and `reports/` is emptied at the start of the next run. Don't share reports from a run that didn't finish.
 - UI mode keeps its own traces in a temporary folder while it's open and rotates the sessions only when you close it. UI mode and `--reporter=…` also skip the end-of-run safety check; run `npm run scan` afterwards.
 
@@ -188,9 +195,13 @@ auth/rotate-sessions.js     after the run: refreshes each saved session once
 fixtures/index.js           role, per-slot session + save-back, loginPage, app, api, monitor, testData
 pages/BasePage.js           open, waitForReady, readyMarker, expectNoErrorScreen
 pages/LoginPage.js          signInAs (real logins, recording guard), signIn (made-up values)
+pages/CallBookingPage.js    location search (by phone), New Customer, call card and selected location
+pages/CustomerPage.js       customer record: name, header details, contact methods
 pages/components/AppShell.js   main navigation
+pages/components/CreateCustomerPanel.js   Call Booking's Create Customer dialog (manual address)
 api/ApiClient.js            health check (signed-in calls come later)
-data/TestData.js            names and emails per run and test, cleanup register with ownership check
+data/TestData.js            names, emails and fictional phones per run and test, cleanup register with ownership check
+data/customers.js           customer test data, address format
 utils/pageMonitor.js        failed API calls, page errors, expected failures, waitForApiToSettle
 utils/authPacer.js          keeps sign-in and refresh calls under the server's per-minute limit
 utils/artifactScanner.js    searches run output for logins and session tokens
@@ -199,6 +210,7 @@ scripts/scan-artifacts.js   npm run scan
 utils/logger.js
 tests/login/                signed-out redirect, unknown user, valid Admin login
 tests/smoke/                health API, main navigation, every module page opens cleanly
+tests/call-booking/         New Customer creates a residential customer (checked in the response, on the card and on the customer page)
 ```
 
 ## Writing a test
@@ -218,6 +230,11 @@ test.describe('Customers', { tag: '@customers' }, () => {
 
 - Use `getByRole` and `getByLabel` locators; the app has no `data-testid` attributes yet.
 - Wait for conditions (a heading, a row, `monitor.waitForApiToSettle()`), not for time. Avoid `waitForTimeout` and `networkidle`.
+- Call `monitor.waitForApiToSettle()` before leaving a page with `page.goto()`. A full page load cuts off the old page's calls that are still running:
+  - **Cut off, no result:** Playwright reports nothing for such a call, or only `ERR_ABORTED`. The monitor stops waiting for it and can't know whether it would have failed.
+  - **Calls that get a result are always checked:** an HTTP status of 400 or more, or a network error such as a reset connection, is recorded and fails `monitor.expectHealthy()`, even if it arrives after the page load.
+  - Waiting first lets the old page's calls finish, so they are checked too.
+- To check what a save sent back, start `page.waitForResponse(...)` before the click and read the response (see `CreateCustomerPanel.create()`).
 - Put tags in the `{ tag }` option. Tags written only in a comment are invisible to `--grep`.
 - One browser context per role in a test: two contexts from the same saved session would share one single-use token.
 - Don't sign out, switch users or close the page inside a signed-in test: the saved session would stop working for the slot's next tests.

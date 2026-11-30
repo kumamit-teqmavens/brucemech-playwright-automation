@@ -19,6 +19,12 @@ class PageMonitor {
     this.quietSince = Date.now();
 
     page.on('request', request => {
+      // A full page load (page.goto, reload, a plain link) ends the previous
+      // page's calls, and Playwright then reports neither a finish nor a
+      // failure for the ones it cut off (seen 27 Nov 2026), so they would
+      // count as running forever. Forget them when the main frame starts
+      // loading a new document. In-app route changes don't load a document.
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) this.forgetRunning();
       if (!isApi(request)) return;
       this.running.add(request);
       this.quietSince = null;
@@ -104,6 +110,12 @@ class PageMonitor {
 
   finished(request) {
     if (this.running.delete(request) && this.running.size === 0) this.quietSince = Date.now();
+  }
+
+  forgetRunning() {
+    if (!this.running.size) return;
+    this.running.clear();
+    this.quietSince = Date.now();
   }
 
   recordFailure(method, path, status) {

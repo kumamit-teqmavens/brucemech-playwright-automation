@@ -33,6 +33,10 @@ const API = {
   health: '/api/v1/health',
   login: '/api/v1/auth/login',
   refresh: '/api/v1/auth/refresh',
+  /** POST creates a customer and its first location (Call Booking > New Customer). */
+  customers: '/api/v1/customers',
+  /** GET searches service locations (Call Booking: ?name=, ?phone= …). */
+  locations: '/api/v1/locations',
 };
 
 const MESSAGES = {

@@ -1,6 +1,11 @@
 const crypto = require('crypto');
 const env = require('../config/env');
 
+// Long-established US area codes, for phone(). Only (202) was tried by hand, on
+// the old shared QA tenant (qa-tqm) on 27 Nov 2026; the list wasn't checked code
+// by code on any tenant. Tests confirm the phone field shows the number they typed.
+const AREA_CODES = ['202', '205', '206', '212', '213', '214', '303', '305', '312', '404', '415', '512', '602', '617', '702', '713', '801', '919'];
+
 // Names test records so they can't be mistaken for manual QA data or for
 // another test's records, and undoes them after the test.
 //
@@ -37,6 +42,19 @@ class TestData {
   email(label = 'user') {
     const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'user';
     return `bm.auto.${this.runId}.${this.testKey}.${slug}${this.next(`email:${slug}`)}@${env.testEmailDomain}`;
+  }
+
+  /**
+   * A fictional US number such as "(202) 555-0142", in the format the app
+   * saves. 555-0100 to 555-0199 are reserved for fiction in every area code,
+   * so it can't reach a real person. It is random and other testers use the
+   * same range, so check that no record has it before relying on that
+   * (CallBookingPage.findUnusedPhone).
+   */
+  phone() {
+    const areaCode = AREA_CODES[crypto.randomInt(AREA_CODES.length)];
+    const line = String(100 + crypto.randomInt(100)).padStart(4, '0');
+    return `(${areaCode}) 555-${line}`;
   }
 
   /** True if the value (a record's name or email) was made by this test attempt. The key must match exactly: "t4f1a2" doesn't own "t4f1a2r1". */

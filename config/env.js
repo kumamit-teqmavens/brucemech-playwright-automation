@@ -30,6 +30,21 @@ function optional(name, fallback) {
   return (process.env[name] || '').trim() || fallback;
 }
 
+const BASE_URL = required('BM_BASE_URL').replace(/\/+$/, '');
+
+// Each tenant (company) has its own host. Saved sessions are kept in a folder
+// per host, so pointing BM_BASE_URL at another tenant never reuses the
+// previous tenant's sessions: that tenant's files are simply not looked at.
+function hostOf(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    throw new Error(`BM_BASE_URL is not a valid URL. Check .env.${envName}.`);
+  }
+}
+const TENANT_HOST = hostOf(BASE_URL);
+const SESSION_DIR = path.join(AUTH_DIR, TENANT_HOST);
+
 // Antivirus HTTPS scanning (Kaspersky on the QA PCs) re-signs traffic with its
 // own root certificate. Windows and the browser trust it; Node does not, so API
 // calls fail with SELF_SIGNED_CERT_IN_CHAIN. Opting in adds the Windows store to
@@ -63,7 +78,9 @@ function credentials(role) {
 module.exports = {
   root: ROOT,
   envName,
-  baseURL: required('BM_BASE_URL').replace(/\/+$/, ''),
+  baseURL: BASE_URL,
+  /** Host of the tenant under test, for example brucemech-qa-auto.crm.brucemech.com. */
+  tenantHost: TENANT_HOST,
   timezoneId: optional('BM_TIMEZONE', 'Asia/Kolkata'),
   locale: optional('BM_LOCALE', 'en-IN'),
   headless: optional('BM_HEADLESS', 'true') !== 'false',
@@ -75,19 +92,22 @@ module.exports = {
   credentials,
   hasCredentials: role => Boolean(credentials(role).username && credentials(role).password),
   isPrimaryRole: role => Boolean(ROLES[role].primary),
-  /** One saved session per role and parallel worker slot (refresh tokens are single-use). */
-  storageStatePath: (role, slot) => path.join(AUTH_DIR, `${envName}-${role}-${slot}.json`),
+  /**
+   * One saved session per role and parallel worker slot (refresh tokens are
+   * single-use), in the tenant's folder: .auth/<tenant host>/<env>-<role>-<slot>.json.
+   */
+  storageStatePath: (role, slot) => path.join(SESSION_DIR, `${envName}-${role}-${slot}.json`),
   authDir: AUTH_DIR,
   /** Sign-in and session-refresh calls allowed per minute from this PC (see utils/authPacer.js). */
   authCallsPerMinute: Number(optional('BM_AUTH_CALLS_PER_MINUTE', '12')) || 12,
-  /** Saved session files (.auth/<env>-<role>-<slot>.json) of this environment, or of one role. */
+  /** Saved session files of this environment and tenant, or of one role. */
   sessionFiles(role) {
-    if (!fs.existsSync(AUTH_DIR)) return [];
+    if (!fs.existsSync(SESSION_DIR)) return [];
     const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pattern = new RegExp(`^${escape(envName)}-(${role ? escape(role) : Object.keys(ROLES).join('|')})-\\d+\\.json$`);
     return fs
-      .readdirSync(AUTH_DIR)
+      .readdirSync(SESSION_DIR)
       .filter(file => pattern.test(file))
-      .map(file => path.join(AUTH_DIR, file));
+      .map(file => path.join(SESSION_DIR, file));
   },
 };
