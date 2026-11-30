@@ -16,6 +16,22 @@ const { API } = require('../config/constants');
 const { bookAuthCalls } = require('../utils/authPacer');
 const log = require('../utils/logger');
 
+/**
+ * The first line of an error's message, or "unknown error". Playwright's
+ * request errors go on with a call log listing every request header, the
+ * session cookie included (seen 30 Nov 2026), so the rest is never logged.
+ */
+function firstLineOf(error) {
+  const message = error?.message ?? error;
+  let text = '';
+  try {
+    text = typeof message === 'string' ? message : message == null ? '' : String(message);
+  } catch {
+    // An object that can't be turned into text has nothing safe to show.
+  }
+  return text.split(/\r?\n/, 1)[0].trim() || 'unknown error';
+}
+
 module.exports = async function rotateSessions() {
   const files = env.sessionFiles();
   let rotated = 0;
@@ -41,7 +57,7 @@ module.exports = async function rotateSessions() {
         log.warn(`Could not rotate the session in ${name}: HTTP ${response.status()}`);
       }
     } catch (error) {
-      log.warn(`Could not rotate the session in ${name}: ${error.message}`);
+      log.warn(`Could not rotate the session in ${name}: ${firstLineOf(error)}`);
     } finally {
       await context.dispose();
     }
