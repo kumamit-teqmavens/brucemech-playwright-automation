@@ -1,6 +1,7 @@
 const { expect } = require('@playwright/test');
 const { BasePage } = require('./BasePage');
 const { CreateCustomerPanel } = require('./components/CreateCustomerPanel');
+const { JobDetailsForm } = require('./components/JobDetailsForm');
 const { API, MODULES } = require('../config/constants');
 const { phoneDigits } = require('../data/customers');
 
@@ -45,6 +46,16 @@ class CallBookingPage extends BasePage {
 
   get customerCreatedToast() {
     return this.page.getByText('Customer created', { exact: true });
+  }
+
+  /** Shown on the job page that Book job opens. */
+  get jobBookedToast() {
+    return this.page.getByText('Job booked', { exact: true });
+  }
+
+  /** The call card's Job Details: what to book, when, and Book job. */
+  get jobDetails() {
+    return new JobDetailsForm(this.page);
   }
 
   /** A call card in the list on the left: "Manual Call", plus the customer once a location is chosen. */

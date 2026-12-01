@@ -37,6 +37,10 @@ const API = {
   customers: '/api/v1/customers',
   /** GET searches service locations (Call Booking: ?name=, ?phone= …). */
   locations: '/api/v1/locations',
+  /** POST books a job from a Call Booking call card. */
+  bookJob: '/api/v1/calls/book',
+  /** GET /api/v1/jobs/<id> returns a job with its appointments. */
+  jobs: '/api/v1/jobs',
 };
 
 const MESSAGES = {

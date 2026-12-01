@@ -44,6 +44,9 @@ Every run ends with a **safety check** printed under the results (see Reports an
 - Each tenant (company) has its own subdomain, so a second tenant gets its own `.env` file.
 - `.env.qa` points at the automation tenant **BruceMech Automation QA** (`https://brucemech-qa-auto.crm.brucemech.com`, workspace `brucemech-qa-auto`) since 27 Nov 2026. Before that it was the shared manual QA tenant (`qa-tqm`). Its logins must be accounts of that tenant.
 - Saved sessions are kept in a folder per tenant host (`.auth/<host>/`). Changing `BM_BASE_URL` therefore never reuses another tenant's sessions; the next run signs in again. The auth pacer's budget (`.auth/auth-calls.<env>.json`) stays shared, because the server's limit may cover every tenant.
+- Setup the tests need in the tenant (`data/jobs.js`). A new tenant needs the same:
+  - Business unit **BruceMech Automation QA**.
+  - Job type **AUTO Service Call**: Normal priority, 2 hours, no business unit (so it is offered in all of them). It was created on 30 Nov 2026 for the job booking test, because the tenant had no job types. Without it, the test fails when it can't find the option.
 
 ## Authentication
 
@@ -93,7 +96,8 @@ Every run ends with a **safety check** printed under the results (see Reports an
   - The report notes each test's prefix as `test-data`, so a record in QA can be traced back to its test.
 - `testData.phone()` gives a fictional US number such as `(202) 555-0142` (555-0100 to 555-0199 are reserved for fiction). It is random and other testers use the same range, so check it isn't on a record yet before relying on that: `CallBookingPage.findUnusedPhone()` searches locations by phone first.
 - `data/customers.js` builds customer data from these (`residentialCustomer(testData)`) and formats addresses the way the customer page shows them.
-- **Records are kept for now.** The Call Booking test creates one customer per run and doesn't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name).
+- **Records are kept for now.** Each Call Booking test creates one customer per run and doesn't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name).
+  - The job booking test also books one job per run. The job stays Scheduled a week ahead, with no technician; it is noted as `created-job`. Cancelling hasn't been checked yet either.
 - Register how to undo every record a test creates:
   ```js
   const name = testData.name('Customer');
@@ -133,6 +137,7 @@ Why not wait for "network idle": Next.js loads the other pages in the background
 ## Never automate
 
 - Send, Email, SMS, or Create-and-Send actions that reach real people. Brucemech sends emails immediately, with no confirmation dialog.
+- Booking a job with a technician assigned, or with "Send booking confirmation" ticked. The app then emails and texts the technician, or the customer.
 - Posting or exporting accounting batches (QuickBooks).
 - One-way settings: inventory tracking activation, the inventory tracking start date, unit-of-measure activation.
 - Saving Managed (billable) technicians.
@@ -195,13 +200,16 @@ auth/rotate-sessions.js     after the run: refreshes each saved session once
 fixtures/index.js           role, per-slot session + save-back, loginPage, app, api, monitor, testData
 pages/BasePage.js           open, waitForReady, readyMarker, expectNoErrorScreen
 pages/LoginPage.js          signInAs (real logins, recording guard), signIn (made-up values)
-pages/CallBookingPage.js    location search (by phone), New Customer, call card and selected location
+pages/CallBookingPage.js    location search (by phone), New Customer, call card and selected location, Job Details
 pages/CustomerPage.js       customer record: name, header details, contact methods
+pages/JobPage.js            job record: title, links, tags, cards (Job details, Status, Job summary), visits; open() returns the saved job
 pages/components/AppShell.js   main navigation
 pages/components/CreateCustomerPanel.js   Call Booking's Create Customer dialog (manual address)
+pages/components/JobDetailsForm.js        Call Booking's Job Details and Book job
 api/ApiClient.js            health check (signed-in calls come later)
 data/TestData.js            names, emails and fictional phones per run and test, cleanup register with ownership check
 data/customers.js           customer test data, address format
+data/jobs.js                job booking data (the tenant's job type and business unit), date and time formats
 utils/pageMonitor.js        failed API calls, page errors, expected failures, waitForApiToSettle
 utils/authPacer.js          keeps sign-in and refresh calls under the server's per-minute limit
 utils/artifactScanner.js    searches run output for logins and session tokens
@@ -210,7 +218,8 @@ scripts/scan-artifacts.js   npm run scan
 utils/logger.js
 tests/login/                signed-out redirect, unknown user, valid Admin login
 tests/smoke/                health API, main navigation, every module page opens cleanly
-tests/call-booking/         New Customer creates a residential customer (checked in the response, on the card and on the customer page)
+tests/call-booking/         New Customer creates a residential customer (checked in the response, on the card and on the customer page);
+                            Book job books a job for a new customer (checked in the request, the response, the saved job and the job page)
 ```
 
 ## Writing a test
