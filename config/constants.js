@@ -41,6 +41,8 @@ const API = {
   bookJob: '/api/v1/calls/book',
   /** GET /api/v1/jobs/<id> returns a job with its appointments. */
   jobs: '/api/v1/jobs',
+  /** PATCH /api/v1/contacts/<id> saves a changed contact method. New ones go to POST /api/v1/customers/<id>/contacts. */
+  contacts: '/api/v1/contacts',
 };
 
 const MESSAGES = {

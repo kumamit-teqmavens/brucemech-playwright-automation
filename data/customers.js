@@ -40,6 +40,19 @@ function customerEdits(testData) {
   };
 }
 
+/**
+ * The contact method the contacts test adds: an office phone (a fictional
+ * number, not `otherThan`) with a memo carrying the test's prefix. Job
+ * Notifications off, so the number is never texted about jobs, and marked as
+ * the primary phone. `kind` is the dialog's label, `apiKind` the API's.
+ */
+function officePhoneContact(testData, { otherThan } = {}) {
+  let phone;
+  do phone = testData.phone();
+  while (phone === otherThan);
+  return { kind: 'Phone', apiKind: 'phone', value: phone, memo: testData.name('Office line'), jobNotifications: false, primary: true };
+}
+
 /** "100 AUTO Test Street, Spring TX 77373" (with a unit: "… Street Unit 4, Spring TX 77373"). */
 function addressLine({ street, unit, city, state, zip }) {
   return `${street}${unit ? ` ${unit}` : ''}, ${city} ${state} ${zip}`;
@@ -50,4 +63,4 @@ function phoneDigits(phone) {
   return phone.replace(/\D/g, '');
 }
 
-module.exports = { residentialCustomer, customerEdits, addressLine, phoneDigits };
+module.exports = { residentialCustomer, customerEdits, officePhoneContact, addressLine, phoneDigits };

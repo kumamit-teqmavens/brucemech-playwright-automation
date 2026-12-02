@@ -1,6 +1,7 @@
 const { expect } = require('@playwright/test');
 const { BasePage } = require('./BasePage');
 const { EditCustomerPanel } = require('./components/EditCustomerPanel');
+const { ContactMethodsPanel } = require('./components/ContactMethodsPanel');
 const { API, TIMEOUTS } = require('../config/constants');
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -79,6 +80,39 @@ class CustomerPage extends BasePage {
   /** A phone number or email listed under Contact Methods. */
   contactMethod(value) {
     return this.detailsPanel.getByText(value, { exact: true });
+  }
+
+  /** A whole Contact Methods line. One with a memo reads "(713) 555-0166 · Office line". */
+  contactMethodLine(value) {
+    return this.detailsPanel.getByRole('listitem').filter({ hasText: value });
+  }
+
+  /** The pencil next to Contact Methods in the side panel. */
+  get editContactMethodsButton() {
+    return this.page.getByRole('button', { name: 'Edit contact methods', exact: true });
+  }
+
+  get contactMethodAddedToast() {
+    return this.page.getByText('Contact method added', { exact: true });
+  }
+
+  async openContactMethods() {
+    await this.editContactMethodsButton.click();
+    const panel = new ContactMethodsPanel(this.page, this.id);
+    await expect(panel.root).toBeVisible();
+    return panel;
+  }
+
+  /**
+   * Waits for the page's GET /api/v1/customers/<id>/contacts response, which
+   * has every field of each contact method. Start it with open():
+   * `const [contacts] = await Promise.all([customerPage.waitForContacts(), customerPage.open()])`.
+   */
+  waitForContacts() {
+    return this.page.waitForResponse(
+      response => response.request().method() === 'GET' && new URL(response.url()).pathname === `${API.customers}/${this.id}/contacts`,
+      { timeout: TIMEOUTS.navigation },
+    );
   }
 
   /** A line under Additional Info, such as "Allow AR". A ticked one reads "✓Allow AR". */
