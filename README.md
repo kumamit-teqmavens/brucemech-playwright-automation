@@ -96,7 +96,7 @@ Every run ends with a **safety check** printed under the results (see Reports an
   - The report notes each test's prefix as `test-data`, so a record in QA can be traced back to its test.
 - `testData.phone()` gives a fictional US number such as `(202) 555-0142` (555-0100 to 555-0199 are reserved for fiction). It is random and other testers use the same range, so check it isn't on a record yet before relying on that: `CallBookingPage.findUnusedPhone()` searches locations by phone first.
 - `data/customers.js` builds customer data from these (`residentialCustomer(testData)`) and formats addresses the way the customer page shows them.
-- **Records are kept for now.** Each Call Booking test creates one customer per run and doesn't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name).
+- **Records are kept for now.** Each Call Booking test and the customer edit test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2".
   - The job booking test also books one job per run. The job stays Scheduled a week ahead, with no technician; it is noted as `created-job`. Cancelling hasn't been checked yet either.
 - Register how to undo every record a test creates:
   ```js
@@ -201,14 +201,15 @@ fixtures/index.js           role, per-slot session + save-back, loginPage, app, 
 pages/BasePage.js           open, waitForReady, readyMarker, expectNoErrorScreen
 pages/LoginPage.js          signInAs (real logins, recording guard), signIn (made-up values)
 pages/CallBookingPage.js    location search (by phone), New Customer, call card and selected location, Job Details
-pages/CustomerPage.js       customer record: name, header details, contact methods
+pages/CustomerPage.js       customer record: name, type, header details, contact methods, additional info, Edit customer; open() returns the saved customer
 pages/JobPage.js            job record: title, links, tags, cards (Job details, Status, Job summary), visits; open() returns the saved job
 pages/components/AppShell.js   main navigation
 pages/components/CreateCustomerPanel.js   Call Booking's Create Customer dialog (manual address)
 pages/components/JobDetailsForm.js        Call Booking's Job Details and Book job
+pages/components/EditCustomerPanel.js     the customer page's Edit Customer dialog
 api/ApiClient.js            health check (signed-in calls come later)
 data/TestData.js            names, emails and fictional phones per run and test, cleanup register with ownership check
-data/customers.js           customer test data, address format
+data/customers.js           customer test data, the edit test's changes, address format
 data/jobs.js                job booking data (the tenant's job type and business unit), date and time formats
 utils/pageMonitor.js        failed API calls, page errors, expected failures, waitForApiToSettle
 utils/authPacer.js          keeps sign-in and refresh calls under the server's per-minute limit
@@ -220,6 +221,7 @@ tests/login/                signed-out redirect, unknown user, valid Admin login
 tests/smoke/                health API, main navigation, every module page opens cleanly
 tests/call-booking/         New Customer creates a residential customer (checked in the response, on the card and on the customer page);
                             Book job books a job for a new customer (checked in the request, the response, the saved job and the job page)
+tests/customers/            Edit customer saves new details and keeps the rest (checked in the request, the response, the saved customer and the customer page)
 ```
 
 ## Writing a test

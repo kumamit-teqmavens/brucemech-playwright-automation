@@ -25,6 +25,21 @@ function residentialCustomer(testData, { phone = testData.phone() } = {}) {
   };
 }
 
+/**
+ * What the edit test changes on a residential customer from
+ * residentialCustomer(): the type, a new name (with the test's prefix), the
+ * billing street, unit, city and ZIP (state and country stay), and one
+ * Additional Info box, named as on the form and in the API.
+ */
+function customerEdits(testData) {
+  return {
+    type: 'commercial',
+    name: testData.name('Customer'),
+    address: { street: '200 AUTO Edited Avenue', unit: 'Suite 5', city: 'Houston', state: 'TX', zip: '77002', country: 'US' },
+    additionalInfo: { label: 'Exclude from Bulk Printing', key: 'excludeFromBulkPrinting' },
+  };
+}
+
 /** "100 AUTO Test Street, Spring TX 77373" (with a unit: "… Street Unit 4, Spring TX 77373"). */
 function addressLine({ street, unit, city, state, zip }) {
   return `${street}${unit ? ` ${unit}` : ''}, ${city} ${state} ${zip}`;
@@ -35,4 +50,4 @@ function phoneDigits(phone) {
   return phone.replace(/\D/g, '');
 }
 
-module.exports = { residentialCustomer, addressLine, phoneDigits };
+module.exports = { residentialCustomer, customerEdits, addressLine, phoneDigits };
