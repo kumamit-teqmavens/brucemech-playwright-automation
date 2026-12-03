@@ -96,7 +96,7 @@ Every run ends with a **safety check** printed under the results (see Reports an
   - The report notes each test's prefix as `test-data`, so a record in QA can be traced back to its test.
 - `testData.phone()` gives a fictional US number such as `(202) 555-0142` (555-0100 to 555-0199 are reserved for fiction). It is random and other testers use the same range, so check it isn't on a record yet before relying on that: `CallBookingPage.findUnusedPhone()` searches locations by phone first.
 - `data/customers.js` builds customer data from these (`residentialCustomer(testData)`) and formats addresses the way the customer page shows them.
-- **Records are kept for now.** Each Call Booking test and each customer test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2"; the contacts test adds an office phone to its customer.
+- **Records are kept for now.** Each Call Booking test and each customer test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2"; the contacts test adds an office phone to its customer; the contact-edit test adds one and then changes its number and memo.
   - The job booking test also books one job per run. The job stays Scheduled a week ahead, with no technician; it is noted as `created-job`. Cancelling hasn't been checked yet either.
 - Register how to undo every record a test creates:
   ```js
@@ -210,7 +210,7 @@ pages/components/EditCustomerPanel.js     the customer page's Edit Customer dial
 pages/components/ContactMethodsPanel.js   the customer page's Edit Contact Methods dialog
 api/ApiClient.js            health check (signed-in calls come later)
 data/TestData.js            names, emails and fictional phones per run and test, cleanup register with ownership check
-data/customers.js           customer test data, the edit test's changes, the contacts test's phone, address format
+data/customers.js           customer test data, the edit test's changes, the contacts test's phone, the contact-edit test's changes, address format
 data/jobs.js                job booking data (the tenant's job type and business unit), date and time formats
 utils/pageMonitor.js        failed API calls, page errors, expected failures, waitForApiToSettle
 utils/authPacer.js          keeps sign-in and refresh calls under the server's per-minute limit
@@ -223,7 +223,8 @@ tests/smoke/                health API, main navigation, every module page opens
 tests/call-booking/         New Customer creates a residential customer (checked in the response, on the card and on the customer page);
                             Book job books a job for a new customer (checked in the request, the response, the saved job and the job page)
 tests/customers/            Edit customer saves new details and keeps the rest (checked in the request, the response, the saved customer and the customer page);
-                            Edit contact methods adds a phone (checked in the request, the response, the saved contact methods and the side panel)
+                            Edit contact methods adds a phone (checked in the request, the response, the saved contact methods and the side panel);
+                            Edit contact methods updates a phone the test added (checked in the request, the response, the saved contact methods, the side panel and the dialog)
 ```
 
 ## Writing a test

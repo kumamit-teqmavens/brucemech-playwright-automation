@@ -96,6 +96,20 @@ class CustomerPage extends BasePage {
     return this.page.getByText('Contact method added', { exact: true });
   }
 
+  get contactMethodUpdatedToast() {
+    return this.page.getByText('Contact method updated', { exact: true });
+  }
+
+  /**
+   * The bell after a contact method in the side panel. Its name says whether
+   * the contact method gets job notifications: "Notifications off for
+   * (713) 555-0167". It is a button; what clicking it does wasn't explored,
+   * so tests only read it.
+   */
+  contactMethodNotifications(value) {
+    return this.detailsPanel.getByRole('button', { name: new RegExp(`^Notifications (on|off) for ${escapeRegExp(value)}$`) });
+  }
+
   async openContactMethods() {
     await this.editContactMethodsButton.click();
     const panel = new ContactMethodsPanel(this.page, this.id);

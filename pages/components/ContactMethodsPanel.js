@@ -11,9 +11,19 @@ const { phoneDigits } = require('../../data/customers');
 //   "Primary <kind>" (for example "Primary phone").
 // - "Add Contact Method" opens a menu: Phone, Mobile Phone, Email, Fax.
 // - Save sends only what changed: POST /api/v1/customers/<id>/contacts for
-//   each new one, PATCH /api/v1/contacts/<id> for each edited one. An invalid
-//   value is refused in the browser and nothing is sent.
+//   each new one, PATCH /api/v1/contacts/<id> for each edited one (with all
+//   its fields: kind, value, memo, isPrimary, notifyJob, notifyInvoice). An
+//   invalid value is refused in the browser and nothing is sent.
 // - A new card left empty is dropped at Save, without a message.
+// - Open question, possibly unintended: an existing card whose value is
+//   emptied is ignored the same way. The dialog closes, nothing is sent and
+//   the old value stays, so the change is lost without a message. Seen on
+//   2 Dec 2026; not confirmed as expected behaviour.
+// - The dialog opens with the saved values, also after Cancel.
+// - A card's Notifications button reads "Notifications — on" or "— off".
+//   Observed on 2 Dec 2026: it followed the card's Job Notifications box, not
+//   Primary (seen with both on, both off, and Job Notifications off with
+//   Primary on).
 class ContactMethodsPanel {
   constructor(page, customerId) {
     this.page = page;
@@ -49,6 +59,32 @@ class ContactMethodsPanel {
       .last();
   }
 
+  /** A card's Memo box. */
+  memoInput(kind) {
+    return this.card(kind).getByRole('textbox', { name: /^Memo/ });
+  }
+
+  /** A card's Notifications button, which opens and closes its Notifications section. */
+  notificationsButton(kind) {
+    return this.card(kind).getByRole('button', { name: /^Notifications/ });
+  }
+
+  /** The Job Notifications box in a card's Notifications section (see openNotifications). */
+  jobNotificationsCheckbox(kind) {
+    return this.card(kind).getByRole('checkbox', { name: 'Job Notifications', exact: true });
+  }
+
+  /** The "Primary phone" box (or "Primary email" …) in a card's Notifications section. */
+  primaryCheckbox(kind) {
+    return this.card(kind).getByRole('checkbox', { name: `Primary ${kind.toLowerCase()}`, exact: true });
+  }
+
+  /** Opens a card's Notifications section, if it is closed. */
+  async openNotifications(kind) {
+    if (!(await this.jobNotificationsCheckbox(kind).isVisible())) await this.notificationsButton(kind).click();
+    await expect(this.jobNotificationsCheckbox(kind)).toBeVisible();
+  }
+
   /** "Some contact methods are not valid. The problems are marked below." */
   get problemSummary() {
     return this.root.getByText('Some contact methods are not valid. The problems are marked below.', { exact: true });
@@ -56,6 +92,10 @@ class ContactMethodsPanel {
 
   get saveButton() {
     return this.root.getByRole('button', { name: 'Save', exact: true });
+  }
+
+  get cancelButton() {
+    return this.root.getByRole('button', { name: 'Cancel', exact: true });
   }
 
   /** Adds an empty card of that kind at the end. */
@@ -90,6 +130,21 @@ class ContactMethodsPanel {
         response =>
           response.request().method() === 'POST' &&
           new URL(response.url()).pathname === `${API.customers}/${this.customerId}/contacts`,
+        { timeout: TIMEOUTS.action },
+      ),
+      this.saveButton.click(),
+    ]);
+    return response;
+  }
+
+  /**
+   * Clicks Save and returns the PATCH /api/v1/contacts/<id> response for the
+   * edited contact method. The wait starts before the click.
+   */
+  async saveEdit(contactId) {
+    const [response] = await Promise.all([
+      this.page.waitForResponse(
+        response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === `${API.contacts}/${contactId}`,
         { timeout: TIMEOUTS.action },
       ),
       this.saveButton.click(),
