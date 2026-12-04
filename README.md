@@ -29,6 +29,7 @@ Copy-Item .env.example .env.qa   # then fill in the logins
 | `npm run test:smoke` | Setup, then the `@smoke` tests |
 | `npm run test:login` | Setup, then the `@login` tests |
 | `npx playwright test --grep @call-booking` | Setup, then the Call Booking tests (each run creates a customer in QA) |
+| `npx playwright test --grep @billing` | Setup, then the billing test (each run completes a job and records a $150.00 cash payment in QA) |
 | `npm run test:headed` | Everything, with the browser visible |
 | `npm run auth` | Only the sign-in setup (refreshes the saved sessions) |
 | `npm run report` | Opens the last HTML report |
@@ -44,9 +45,11 @@ Every run ends with a **safety check** printed under the results (see Reports an
 - Each tenant (company) has its own subdomain, so a second tenant gets its own `.env` file.
 - `.env.qa` points at the automation tenant **BruceMech Automation QA** (`https://brucemech-qa-auto.crm.brucemech.com`, workspace `brucemech-qa-auto`) since 27 Nov 2026. Before that it was the shared manual QA tenant (`qa-tqm`). Its logins must be accounts of that tenant.
 - Saved sessions are kept in a folder per tenant host (`.auth/<host>/`). Changing `BM_BASE_URL` therefore never reuses another tenant's sessions; the next run signs in again. The auth pacer's budget (`.auth/auth-calls.<env>.json`) stays shared, because the server's limit may cover every tenant.
-- Setup the tests need in the tenant (`data/jobs.js`). A new tenant needs the same:
+- Setup the tests need in the tenant (`data/jobs.js`, `data/billing.js`). A new tenant needs the same:
   - Business unit **BruceMech Automation QA**.
   - Job type **AUTO Service Call**: Normal priority, 2 hours, no business unit (so it is offered in all of them). It was created on 30 Nov 2026 for the job booking test, because the tenant had no job types. Without it, the test fails when it can't find the option.
+  - General ledger account **4000 - Revenue - Income - Income** and payment type **Cash**: both come with a new tenant. The billing test puts its typed service line on that account and pays in cash.
+  - **Customer Notifications and Technician Notifications all off** (Settings > Communications; checked 3 Dec 2026). Tests book and complete jobs, which would otherwise email or text the customer (booking confirmation, reminder, completion survey) and the technician.
 
 ## Authentication
 
@@ -96,8 +99,9 @@ Every run ends with a **safety check** printed under the results (see Reports an
   - The report notes each test's prefix as `test-data`, so a record in QA can be traced back to its test.
 - `testData.phone()` gives a fictional US number such as `(202) 555-0142` (555-0100 to 555-0199 are reserved for fiction). It is random and other testers use the same range, so check it isn't on a record yet before relying on that: `CallBookingPage.findUnusedPhone()` searches locations by phone first.
 - `data/customers.js` builds customer data from these (`residentialCustomer(testData)`) and formats addresses the way the customer page shows them.
-- **Records are kept for now.** Each Call Booking test and each customer test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2"; the contacts test adds an office phone to its customer; the contact-edit test adds one and then changes its number and memo.
+- **Records are kept for now.** Each Call Booking test, each customer test and the billing test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2"; the contacts test adds an office phone to its customer; the contact-edit test adds one and then changes its number and memo.
   - The job booking test also books one job per run. The job stays Scheduled a week ahead, with no technician; it is noted as `created-job`. Cancelling hasn't been checked yet either.
+  - The billing test also books a job, completes it and pays its invoice in cash. The job stays Completed and its invoice Paid, and the $150.00 cash payment is kept; they are noted as `created-job` and `created-payment`. The app offers Unapply and Delete Payment on a payment, but the test never uses them.
 - Register how to undo every record a test creates:
   ```js
   const name = testData.name('Customer');
@@ -142,6 +146,7 @@ Why not wait for "network idle": Next.js loads the other pages in the background
 - One-way settings: inventory tracking activation, the inventory tracking start date, unit-of-measure activation.
 - Saving Managed (billable) technicians.
 - Online payments (GoodLeap, Braintree).
+- In the payment dialog: any payment type but Cash (the first one, "Email payment link (GoodLeap)", emails the customer), and Save & Add to Batch. On a recorded payment: Unapply, Delete Payment and refunds.
 - The ServiceTitan sandbox.
 
 ## Reports and security
@@ -202,16 +207,22 @@ pages/BasePage.js           open, waitForReady, readyMarker, expectNoErrorScreen
 pages/LoginPage.js          signInAs (real logins, recording guard), signIn (made-up values)
 pages/CallBookingPage.js    location search (by phone), New Customer, call card and selected location, Job Details
 pages/CustomerPage.js       customer record: name, type, header details, contact methods, additional info, Edit customer, Edit contact methods; open() returns the saved customer
-pages/JobPage.js            job record: title, links, tags, cards (Job details, Status, Job summary), visits; open() returns the saved job
+pages/JobPage.js            job record: title, links, tags, cards (Job details, Status, Job summary), visits, Invoice tab (Services, Totals), Complete Job, Add a payment; open() returns the saved job
+pages/AccountingInvoicesPage.js   Accounting > Invoices: search by invoice number, cells by column
+pages/CustomerPaymentsPage.js     Accounting > Customer Payments: search by payment number, cells by column
 pages/components/AppShell.js   main navigation
 pages/components/CreateCustomerPanel.js   Call Booking's Create Customer dialog (manual address)
 pages/components/JobDetailsForm.js        Call Booking's Job Details and Book job
 pages/components/EditCustomerPanel.js     the customer page's Edit Customer dialog
 pages/components/ContactMethodsPanel.js   the customer page's Edit Contact Methods dialog
+pages/components/AddServicePanel.js       the job's Invoice tab: Add a Service (typed lines)
+pages/components/CompleteJobPanel.js      the job's Complete Job confirmation and panel
+pages/components/PaymentDialog.js         the payment dialog (Add a payment)
 api/ApiClient.js            health check (signed-in calls come later)
 data/TestData.js            names, emails and fictional phones per run and test, cleanup register with ownership check
 data/customers.js           customer test data, the edit test's changes, the contacts test's phone, the contact-edit test's changes, address format
 data/jobs.js                job booking data (the tenant's job type and business unit), date and time formats
+data/billing.js             the billing test's typed service line and cash payment, money formats
 utils/pageMonitor.js        failed API calls, page errors, expected failures, waitForApiToSettle
 utils/authPacer.js          keeps sign-in and refresh calls under the server's per-minute limit
 utils/artifactScanner.js    searches run output for logins and session tokens
@@ -225,6 +236,7 @@ tests/call-booking/         New Customer creates a residential customer (checked
 tests/customers/            Edit customer saves new details and keeps the rest (checked in the request, the response, the saved customer and the customer page);
                             Edit contact methods adds a phone (checked in the request, the response, the saved contact methods and the side panel);
                             Edit contact methods updates a phone the test added (checked in the request, the response, the saved contact methods, the side panel and the dialog)
+tests/billing/              Bill and collect: a booked job gets a typed line, is completed and paid in cash (checked in the requests, the responses, the saved invoice, the job page, Accounting > Invoices and Customer Payments)
 ```
 
 ## Writing a test

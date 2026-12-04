@@ -1,5 +1,8 @@
 const { expect } = require('@playwright/test');
 const { BasePage } = require('./BasePage');
+const { AddServicePanel } = require('./components/AddServicePanel');
+const { CompleteJobConfirmation } = require('./components/CompleteJobPanel');
+const { PaymentDialog } = require('./components/PaymentDialog');
 const { API, TIMEOUTS } = require('../config/constants');
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -81,6 +84,99 @@ class JobPage extends BasePage {
    */
   visit(number) {
     return this.section(/^\d+ visits?$/).getByText(number, { exact: true }).locator('..');
+  }
+
+  /**
+   * Waits for the page's GET /api/v1/jobs/<id>/invoice response: the job's
+   * invoice, with its lines and totals in cents. The page loads it with the
+   * job, so start it with open():
+   * `const [invoice] = await Promise.all([jobPage.waitForInvoice(), jobPage.open()])`.
+   */
+  waitForInvoice() {
+    return this.page.waitForResponse(
+      response => response.request().method() === 'GET' && new URL(response.url()).pathname === `${API.jobs}/${this.id}/invoice`,
+      { timeout: TIMEOUTS.navigation },
+    );
+  }
+
+  get jobActionsButton() {
+    return this.page.getByRole('button', { name: 'Job actions', exact: true });
+  }
+
+  /** On the Invoice tab. */
+  get invoiceActionsButton() {
+    return this.page.getByRole('button', { name: 'Invoice actions', exact: true });
+  }
+
+  /** An item of the open Job Actions or Invoice Actions menu. Its name ends with the hint shown under it, so it is matched by its start. */
+  menuItem(name) {
+    return this.page.getByRole('menuitem', { name: new RegExp(`^${escapeRegExp(name)}\\b`) });
+  }
+
+  get jobCompletedToast() {
+    return this.page.getByText('Job completed', { exact: true });
+  }
+
+  get paymentRecordedToast() {
+    return this.page.getByText('Payment recorded', { exact: true });
+  }
+
+  /**
+   * Job Actions > Complete Job on a job with a visit that isn't Done, such as a
+   * booked job: the app asks for a Confirmation first. Returns it; its
+   * continueToPanel() opens the Complete Job panel.
+   */
+  async openCompleteJob() {
+    await this.jobActionsButton.click();
+    await this.menuItem('Complete Job').click();
+    const confirmation = new CompleteJobConfirmation(this.page, this.id);
+    await expect(confirmation.root).toBeVisible();
+    return confirmation;
+  }
+
+  /** The Invoice tab's Services card. Its heading counts the lines: "Services (1)". */
+  get servicesSection() {
+    return this.section(/^Services\b/);
+  }
+
+  /** A line in the Services card, by the service's name. */
+  serviceLine(name) {
+    return this.servicesSection.getByRole('row').filter({ hasText: name });
+  }
+
+  /** Services > Add a service, for the invoice with this id. */
+  async openAddService(invoiceId) {
+    await this.servicesSection.getByRole('button', { name: 'Add a service', exact: true }).click();
+    const panel = new AddServicePanel(this.page, invoiceId);
+    await expect(panel.root).toBeVisible();
+    return panel;
+  }
+
+  /**
+   * Invoice Actions > Add a payment (enabled once the job is completed).
+   * Returns the dialog and its GET /api/v1/accounting/payment-options response,
+   * which lists the payment types with their ids.
+   */
+  async openAddPayment() {
+    await this.invoiceActionsButton.click();
+    const [options] = await Promise.all([
+      this.page.waitForResponse(
+        response => response.request().method() === 'GET' && new URL(response.url()).pathname === API.paymentOptions,
+        { timeout: TIMEOUTS.action },
+      ),
+      this.menuItem('Add a payment').click(),
+    ]);
+    const dialog = new PaymentDialog(this.page);
+    await expect(dialog.root).toBeVisible();
+    return { dialog, options };
+  }
+
+  /** A figure in the Invoice tab's Totals card: "Subtotal", "Tax", "Total", "Paid", "Balance" … */
+  invoiceTotal(label) {
+    return this.section('Totals')
+      .locator('dl > div')
+      .filter({ has: this.page.getByRole('term').filter({ hasText: new RegExp(`^${escapeRegExp(label)}$`) }) })
+      .getByRole('definition');
   }
 }
 

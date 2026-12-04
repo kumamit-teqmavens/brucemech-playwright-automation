@@ -72,4 +72,4 @@ function clockLabel(minutesAfterMidnight) {
   return `${hours % 12 || 12}:${minutes} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
-module.exports = { JOB_TYPE, BUSINESS_UNIT, serviceCall, localDateTime, dateLabel, timeRangeLabel };
+module.exports = { JOB_TYPE, BUSINESS_UNIT, serviceCall, localDate, localDateTime, dateLabel, timeRangeLabel };

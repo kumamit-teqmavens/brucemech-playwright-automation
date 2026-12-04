@@ -43,6 +43,16 @@ const API = {
   jobs: '/api/v1/jobs',
   /** PATCH /api/v1/contacts/<id> saves a changed contact method. New ones go to POST /api/v1/customers/<id>/contacts. */
   contacts: '/api/v1/contacts',
+  /** POST /api/v1/invoices/<id>/items adds a line to a job's invoice. GET /api/v1/jobs/<id>/invoice reads that invoice. */
+  invoices: '/api/v1/invoices',
+  /** POST records a payment and applies it to invoices (the payment dialog's Save payment). */
+  payments: '/api/v1/accounting/payments',
+  /** GET: the payment types ({ id, label, attribute }) and credits the payment dialog offers. */
+  paymentOptions: '/api/v1/accounting/payment-options',
+  /** GET: the Accounting > Invoices list. Its search sends ?q=<invoice number>. */
+  invoiceRegister: '/api/v1/accounting/invoice-register',
+  /** GET: the Accounting > Customer Payments list. Its search sends ?q=<payment number>. */
+  paymentRegister: '/api/v1/accounting/payment-register',
 };
 
 const MESSAGES = {
