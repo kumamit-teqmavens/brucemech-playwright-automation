@@ -32,7 +32,7 @@ class LoginPage extends BasePage {
   }
 
   get passwordInput() {
-    return this.page.getByLabel('Password', { exact: true });
+    return this.page.getByLabel('Password');
   }
 
   get signInButton() {
