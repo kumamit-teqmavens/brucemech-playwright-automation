@@ -21,6 +21,31 @@ const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const tagNames = tags => tags.map(tag => tag.name).sort();
 
 /**
+ * A visit's card on the job's Appointments tab, by its number ("#1021-1").
+ * Since a build first seen on 4 Dec 2026 each visit is a card:
+ * - a header row: number, status, "1 of 1", Assign, Edit and ⋮;
+ * - a list (dl): Start Date, Start Time, End Time, Duration;
+ * - a technician line, "Unassigned" when no technician is assigned.
+ * JobPage.visit() returns only the header row, so the card is found as the
+ * parent of its list instead.
+ */
+function visitCard(jobPage, number) {
+  return jobPage
+    .section(/^\d+ visits?$/)
+    .locator('dl')
+    .locator('..')
+    .filter({ has: jobPage.page.getByText(number, { exact: true }) });
+}
+
+/** A value in a visit card's list: "Start Date", "Start Time", "End Time" or "Duration". */
+function visitValue(card, label) {
+  return card
+    .locator('dl > div')
+    .filter({ has: card.page().getByRole('term').filter({ hasText: new RegExp(`^${escapeRegExp(label)}$`) }) })
+    .getByRole('definition');
+}
+
+/**
  * The booking's one visit: at the date and time entered (in the browser's
  * time zone), as long as the job type's duration, with no technician.
  */
@@ -140,10 +165,14 @@ test.describe('Call Booking', { tag: '@call-booking' }, () => {
 
     await test.step('The Appointments tab shows the visit', async () => {
       await jobPage.tab('Appointments').click();
-      const visit = jobPage.visit(`#${booked.number}-1`);
-      await expect(visit).toContainText(dateLabel(job.date));
-      await expect(visit).toContainText(timeRangeLabel(job.startTime, job.durationMinutes));
-      await expect(visit.getByTitle('Unassigned', { exact: true })).toBeVisible();
+      const visit = visitCard(jobPage, `#${booked.number}-1`);
+      await expect(visit).toHaveCount(1);
+      // The card writes the time range as two values: "10:00 AM" and "12:00 PM".
+      const [startTimeLabel, endTimeLabel] = timeRangeLabel(job.startTime, job.durationMinutes).split(' – ');
+      await expect(visitValue(visit, 'Start Date')).toHaveText(dateLabel(job.date));
+      await expect(visitValue(visit, 'Start Time')).toHaveText(startTimeLabel);
+      await expect(visitValue(visit, 'End Time')).toHaveText(endTimeLabel);
+      await expect(visit.getByText('Unassigned', { exact: true })).toBeVisible();
       await monitor.waitForApiToSettle();
     });
 

@@ -130,6 +130,10 @@ Each module page must:
 3. let its API calls finish: no `/api/` call running for 0.5 s (`monitor.waitForApiToSettle()`). If that doesn't happen within 10 s, the test fails and names the calls still running;
 4. show no crash screen, and have no failed API call and no uncaught page error.
 
+Dashboard and Reports have one more test each, on what they show. Neither test clicks anything that saves a setting.
+- **Dashboard:** the date range is Today, compared with yesterday. The cards shown first have loaded their figures: Revenue and its three parts, the 18-month trend up to this month, and Company metrics. The cards further down load only when scrolled to, so only their headings are checked.
+- **Reports:** All Reports lists the built-in reports "Empty Invoices" and "Jobs without Payments". Searching "payments" asks the server (`GET /api/v1/reports?q=payments`) and lists only the second one.
+
 Why not wait for "network idle": Next.js loads the other pages in the background (13–28 page loads and 80–108 scripts per page, measured 25 Nov 2026). So the network goes idle 5–9 s after a page opens, while the page's own API calls finish 0.4–2 s after it loads.
 
 **Expected API failures** (for example a feature the devs haven't finished) go in `config/knownApiFailures.js`:
@@ -230,7 +234,7 @@ reporters/safety-reporter.js   the safety check at the end of every run
 scripts/scan-artifacts.js   npm run scan
 utils/logger.js
 tests/login/                signed-out redirect, unknown user, valid Admin login
-tests/smoke/                health API, main navigation, every module page opens cleanly
+tests/smoke/                health API, main navigation, every module page opens cleanly; what the Dashboard (today's cards and figures, the 18-month trend) and Reports (the built-in reports, the search) show
 tests/call-booking/         New Customer creates a residential customer (checked in the response, on the card and on the customer page);
                             Book job books a job for a new customer (checked in the request, the response, the saved job and the job page)
 tests/customers/            Edit customer saves new details and keeps the rest (checked in the request, the response, the saved customer and the customer page);

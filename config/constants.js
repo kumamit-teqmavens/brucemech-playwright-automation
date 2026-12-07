@@ -1,5 +1,7 @@
 // Shared values. Page titles and messages were read from the QA app on
-// 23 Nov 2026; headings and ready markers on 25 Nov 2026.
+// 23 Nov 2026; headings and ready markers on 25 Nov 2026, and for Dashboard
+// and Reports on 7 Dec 2026, once they were built (they had been "Planned for
+// … phase" placeholders).
 
 const TITLE_SUFFIX = ' — Bruce Ops';
 
@@ -8,10 +10,10 @@ const TITLE_SUFFIX = ' — Bruce Ops';
 // - `landsOn`: where the app redirects.
 // - `ready`: what the page shows once it has rendered: its level-1 heading
 //   (`heading`; true = any), a text inside <main> (`text`) or a button (`button`).
-//   Dashboard, Dispatch and Reports have no level-1 heading.
-// - `placeholder`: the page only says "Planned for … phase".
+//   Dispatch has no level-1 heading.
 const MODULES = [
-  { name: 'Dashboard', path: '/', title: 'Dashboard', ready: { text: 'Planned for Dashboard phase' }, placeholder: true },
+  // The heading is the dashboard's name: "Modular Dashboard", the default one.
+  { name: 'Dashboard', path: '/', title: 'Dashboard', ready: { heading: true } },
   { name: 'Dispatch', path: '/dispatch', title: 'Dispatch', ready: { button: 'Refresh board' } },
   // The heading is the week shown, for example "Nov 22 – 28, 2026".
   { name: 'Schedule', path: '/schedule', title: 'Schedule', ready: { heading: true } },
@@ -24,7 +26,8 @@ const MODULES = [
   { name: 'Pricebook', path: '/pricebook', title: 'Services', ready: { heading: 'Services' } },
   { name: 'Inventory', path: '/inventory', title: 'Inventory Items', ready: { heading: 'Items Overview' } },
   { name: 'Accounting', path: '/accounting/journal-entries', title: 'Journal Entries', ready: { heading: 'Journal Entries' } },
-  { name: 'Reports', path: '/reports', title: 'Reports', ready: { text: 'Planned for Reports phase' }, placeholder: true },
+  // Its side menu has a level-1 heading "Reports" too.
+  { name: 'Reports', path: '/reports', title: 'Reports', ready: { heading: 'All Reports' } },
   { name: 'Import', path: '/import', title: 'Import', ready: { heading: 'Import' } },
   { name: 'Settings', path: '/settings', title: 'Settings', ready: { heading: 'Settings' } },
 ];
@@ -53,6 +56,10 @@ const API = {
   invoiceRegister: '/api/v1/accounting/invoice-register',
   /** GET: the Accounting > Customer Payments list. Its search sends ?q=<payment number>. */
   paymentRegister: '/api/v1/accounting/payment-register',
+  /** POST: the figures of Dashboard cards. The page sends one call per batch of cards on screen; cards below them load when scrolled to. */
+  dashboardData: '/api/v1/dashboard/data',
+  /** GET: the Reports list. Its search sends ?q=<text>. */
+  reports: '/api/v1/reports',
 };
 
 const MESSAGES = {
