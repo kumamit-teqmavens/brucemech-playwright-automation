@@ -60,6 +60,12 @@ const API = {
   dashboardData: '/api/v1/dashboard/data',
   /** GET: the Reports list. Its search sends ?q=<text>. */
   reports: '/api/v1/reports',
+  /** POST /api/v1/appointments/<id>/technicians, /dispatch and /arrive, each with {technicianIds}: a visit's Assign, Dispatch and Arrive. */
+  appointments: '/api/v1/appointments',
+  /** GET: the tenant's technicians, with availability and clockedInAt. Call Booking and the job page load it; the job page also asks for ?businessUnitId=. */
+  technicians: '/api/v1/technicians',
+  /** GET: Settings > Communications > Technician Notifications, each message's text and email switch ({ jobBooked: { text, email, … } }). */
+  technicianNotifications: '/api/v1/settings/technician-notifications',
 };
 
 const MESSAGES = {

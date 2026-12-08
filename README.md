@@ -25,15 +25,18 @@ Copy-Item .env.example .env.qa   # then fill in the logins
 
 | Command | What it does |
 |---|---|
-| `npm test` | Sign-in setup, then every test |
+| `npm test` | Sign-in setup, then every test except the dispatch test |
 | `npm run test:smoke` | Setup, then the `@smoke` tests |
 | `npm run test:login` | Setup, then the `@login` tests |
 | `npx playwright test --grep @call-booking` | Setup, then the Call Booking tests (each run creates a customer in QA) |
 | `npx playwright test --grep @billing` | Setup, then the billing test (each run completes a job and records a $150.00 cash payment in QA) |
-| `npm run test:headed` | Everything, with the browser visible |
+| `npm run test:dispatch` | Setup, then only the dispatch test, with one worker. Run it on its own, after AUTO Technician 2 has been clocked out by hand (see Environments). Each run completes a same-day job with AUTO Technician 2, who stays clocked in. |
+| `npm run test:headed` | Everything except the dispatch test, with the browser visible |
 | `npm run auth` | Only the sign-in setup (refreshes the saved sessions) |
 | `npm run report` | Opens the last HTML report |
 | `npm run scan` | Checks `reports/` for logins and tokens and says whether it is safe to share. `npm run scan -- <folder>` checks other folders. |
+
+`npm test` and `npm run test:headed` leave out the dispatch test with `--grep-invert "(^|\s)@dispatch(\s|$)"`. It matches only the whole tag `@dispatch`, so tests tagged, for example, `@dispatch-board` or `@dispatcher` still run. Each run of the dispatch test leaves AUTO Technician 2 clocked in, and it can't run again until they are clocked out by hand. Plain `npx playwright test` still runs every test, the dispatch test included.
 
 Every run ends with a **safety check** printed under the results (see Reports and security).
 
@@ -50,6 +53,12 @@ Every run ends with a **safety check** printed under the results (see Reports an
   - Job type **AUTO Service Call**: Normal priority, 2 hours, no business unit (so it is offered in all of them). It was created on 30 Nov 2026 for the job booking test, because the tenant had no job types. Without it, the test fails when it can't find the option.
   - General ledger account **4000 - Revenue - Income - Income** and payment type **Cash**: both come with a new tenant. The billing test puts its typed service line on that account and pays in cash.
   - **Customer Notifications and Technician Notifications all off** (Settings > Communications; checked 3 Dec 2026). Tests book and complete jobs, which would otherwise email or text the customer (booking confirmation, reminder, completion survey) and the technician.
+  - Technician **AUTO Technician 2** (`data/dispatch.js`), for the dispatch test: Technician role, business unit BruceMech Automation QA, status Invited (never signed in). Set up by hand on 8 Dec 2026. AUTO Technician 3 is the second automation technician and AUTO Technician 1 a spare. Tests never dispatch the technician linked to the existing Technician login.
+    - Before each run of the dispatch test the technician must be available, off a meal break and **not clocked in**. The test checks this before it creates anything and fails if not; it never changes the technician by hand.
+    - Before it creates anything, the test also checks that every Technician Notification is off (Settings > Communications > Technician Notifications), and stops if one is on. Otherwise assigning and dispatching could text or email the technician, whose mobile phone is not a fictional 555 number. The test never changes notification settings or phone numbers.
+    - Arrive clocks the technician in, and Complete Job doesn't clock them out (8 Dec 2026). So after a run, clock them out by hand before the next one, or that run stops at the check. That is why `npm test` leaves the dispatch test out; run it with `npm run test:dispatch`.
+    - Arrive may reopen the technician's earlier clock entry of the day instead of starting a new one (seen 8 Dec 2026; an open question, not a known bug), so the clock-in time the test notes can be before the Arrive. The test checks only that the technician is clocked in: not the clock-in time, and not that a new time entry was started.
+    - The test books a 2-hour visit for later today, at the first quarter hour at least 30 minutes ahead. The visit must start and end on the same date in India and in the tenant's time zone (America/Winnipeg). So the latest start is 21:45 IST, which a run at 21:15 still gets. The test runs from 11:30 IST (10:30 when Winnipeg is on summer time) to 21:15 IST. From about 21:16 IST until the next morning's start, it is skipped, with the reason.
 
 ## Authentication
 
@@ -99,9 +108,10 @@ Every run ends with a **safety check** printed under the results (see Reports an
   - The report notes each test's prefix as `test-data`, so a record in QA can be traced back to its test.
 - `testData.phone()` gives a fictional US number such as `(202) 555-0142` (555-0100 to 555-0199 are reserved for fiction). It is random and other testers use the same range, so check it isn't on a record yet before relying on that: `CallBookingPage.findUnusedPhone()` searches locations by phone first.
 - `data/customers.js` builds customer data from these (`residentialCustomer(testData)`) and formats addresses the way the customer page shows them.
-- **Records are kept for now.** Each Call Booking test, each customer test and the billing test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2"; the contacts test adds an office phone to its customer; the contact-edit test adds one and then changes its number and memo.
+- **Records are kept for now.** Each Call Booking test, each customer test, the billing test and the dispatch test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2"; the contacts test adds an office phone to its customer; the contact-edit test adds one and then changes its number and memo.
   - The job booking test also books one job per run. The job stays Scheduled a week ahead, with no technician; it is noted as `created-job`. Cancelling hasn't been checked yet either.
   - The billing test also books a job, completes it and pays its invoice in cash. The job stays Completed and its invoice Paid, and the $150.00 cash payment is kept; they are noted as `created-job` and `created-payment`. The app offers Unapply and Delete Payment on a payment, but the test never uses them.
+  - The dispatch test also books a job for later today, assigns, dispatches and arrives AUTO Technician 2 on its visit, and completes the job, which dates its $0 invoice. The job stays Completed, its visit Done and its invoice unpaid at $0; they are noted as `created-job`, `created-visit` and `created-invoice`. The technician stays clocked in: the test notes the clock as `technician-clock-after-complete` but doesn't check it.
 - Register how to undo every record a test creates:
   ```js
   const name = testData.name('Customer');
@@ -152,6 +162,8 @@ Why not wait for "network idle": Next.js loads the other pages in the background
 - Online payments (GoodLeap, Braintree).
 - In the payment dialog: any payment type but Cash (the first one, "Email payment link (GoodLeap)", emails the customer), and Save & Add to Batch. On a recorded payment: Unapply, Delete Payment and refunds.
 - The ServiceTitan sandbox.
+- Clocking a technician in or out, editing time entries, and meal breaks. Arrive clocks the technician in by itself; that is the app's doing, and the dispatch test only reads the clock.
+- Changing notification settings (Settings > Communications) or a technician's phone number. The dispatch test only reads Technician Notifications.
 
 ## Reports and security
 
@@ -211,22 +223,25 @@ pages/BasePage.js           open, waitForReady, readyMarker, expectNoErrorScreen
 pages/LoginPage.js          signInAs (real logins, recording guard), signIn (made-up values)
 pages/CallBookingPage.js    location search (by phone), New Customer, call card and selected location, Job Details
 pages/CustomerPage.js       customer record: name, type, header details, contact methods, additional info, Edit customer, Edit contact methods; open() returns the saved customer
-pages/JobPage.js            job record: title, links, tags, cards (Job details, Status, Job summary), visits, Invoice tab (Services, Totals), Complete Job, Add a payment; open() returns the saved job
+pages/JobPage.js            job record: title, links, tags, cards (Job details, Status, Job summary), Job notifications switch, toasts, visits and visit cards, Invoice tab (Services, Totals), Complete Job, Add a payment; open() returns the saved job
 pages/AccountingInvoicesPage.js   Accounting > Invoices: search by invoice number, cells by column
 pages/CustomerPaymentsPage.js     Accounting > Customer Payments: search by payment number, cells by column
+pages/TechnicianNotificationsPage.js   Settings > Communications > Technician Notifications, read only: the settings it loads, the message boxes
 pages/components/AppShell.js   main navigation
-pages/components/CreateCustomerPanel.js   Call Booking's Create Customer dialog (manual address)
+pages/components/CreateCustomerPanel.js   Call Booking's Create Customer dialog (manual address, Job Notifications boxes)
 pages/components/JobDetailsForm.js        Call Booking's Job Details and Book job
 pages/components/EditCustomerPanel.js     the customer page's Edit Customer dialog
 pages/components/ContactMethodsPanel.js   the customer page's Edit Contact Methods dialog
 pages/components/AddServicePanel.js       the job's Invoice tab: Add a Service (typed lines)
 pages/components/CompleteJobPanel.js      the job's Complete Job confirmation and panel
 pages/components/PaymentDialog.js         the payment dialog (Add a payment)
+pages/components/VisitCard.js             a visit's card on the job's Appointments tab: status, technicians, Assign, Dispatch, Arrive
 api/ApiClient.js            health check (signed-in calls come later)
 data/TestData.js            names, emails and fictional phones per run and test, cleanup register with ownership check
 data/customers.js           customer test data, the edit test's changes, the contacts test's phone, the contact-edit test's changes, address format
 data/jobs.js                job booking data (the tenant's job type and business unit), date and time formats
 data/billing.js             the billing test's typed service line and cash payment, money formats
+data/dispatch.js            the dispatch test's technician, and a visit time later today on the same date for the browser and the tenant
 utils/pageMonitor.js        failed API calls, page errors, expected failures, waitForApiToSettle
 utils/authPacer.js          keeps sign-in and refresh calls under the server's per-minute limit
 utils/artifactScanner.js    searches run output for logins and session tokens
@@ -241,6 +256,7 @@ tests/customers/            Edit customer saves new details and keeps the rest (
                             Edit contact methods adds a phone (checked in the request, the response, the saved contact methods and the side panel);
                             Edit contact methods updates a phone the test added (checked in the request, the response, the saved contact methods, the side panel and the dialog)
 tests/billing/              Bill and collect: a booked job gets a typed line, is completed and paid in cash (checked in the requests, the responses, the saved invoice, the job page, Accounting > Invoices and Customer Payments)
+tests/dispatch/             Same-day visit, not part of npm test: with Technician Notifications off, AUTO Technician 2 is assigned, dispatched and arrives, and the job is completed (checked in the requests, the responses, the toasts, the saved job and invoice, the job page, and the technician's clock after Arrive)
 ```
 
 ## Writing a test

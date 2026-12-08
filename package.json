@@ -4,10 +4,11 @@
   "private": true,
   "description": "Playwright UI and API tests for the Brucemech CRM (Bruce Ops) QA environment.",
   "scripts": {
-    "test": "playwright test",
+    "test": "playwright test --grep-invert \"(^|\\s)@dispatch(\\s|$)\"",
     "test:smoke": "playwright test --grep @smoke",
     "test:login": "playwright test --grep @login",
-    "test:headed": "playwright test --headed",
+    "test:dispatch": "playwright test --grep \"(^|\\s)@dispatch(\\s|$)\" --workers=1",
+    "test:headed": "playwright test --headed --grep-invert \"(^|\\s)@dispatch(\\s|$)\"",
     "auth": "playwright test --project=setup",
     "report": "playwright show-report reports/html",
     "scan": "node scripts/scan-artifacts.js"

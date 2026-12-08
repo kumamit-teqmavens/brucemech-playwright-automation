@@ -57,6 +57,21 @@ class CreateCustomerPanel {
     return this.root.getByRole('textbox', { name: 'Email', exact: true });
   }
 
+  /**
+   * The "Job Notifications" box of each contact card (the mobile phone's and
+   * the email's), ticked when the panel opens. Unticked, Create Customer saves
+   * that contact with doNotContact: true (8 Dec 2026).
+   */
+  get jobNotificationsCheckboxes() {
+    return this.root.getByRole('checkbox', { name: 'Job Notifications', exact: true });
+  }
+
+  /** Unticks the Job Notifications box of every contact card. */
+  async turnOffJobNotifications() {
+    await expect(this.jobNotificationsCheckboxes.first()).toBeVisible();
+    for (const box of await this.jobNotificationsCheckboxes.all()) await box.setChecked(false);
+  }
+
   get payerSelect() {
     return this.root.getByRole('button', { name: 'Who will pay for the job?' });
   }

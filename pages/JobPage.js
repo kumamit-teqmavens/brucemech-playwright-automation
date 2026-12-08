@@ -3,6 +3,7 @@ const { BasePage } = require('./BasePage');
 const { AddServicePanel } = require('./components/AddServicePanel');
 const { CompleteJobConfirmation } = require('./components/CompleteJobPanel');
 const { PaymentDialog } = require('./components/PaymentDialog');
+const { VisitCard } = require('./components/VisitCard');
 const { API, TIMEOUTS } = require('../config/constants');
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -84,6 +85,51 @@ class JobPage extends BasePage {
    */
   visit(number) {
     return this.section(/^\d+ visits?$/).getByText(number, { exact: true }).locator('..');
+  }
+
+  /**
+   * A visit's whole card on the Appointments tab, by its number ("#1027-1") and
+   * its appointment id: its status, its technicians, and Assign, Dispatch and
+   * Arrive.
+   */
+  visitCard(number, appointmentId) {
+    return new VisitCard(this, { number, appointmentId });
+  }
+
+  /** The Status card's "Job notifications" switch. A new job starts with it on. */
+  get jobNotificationsSwitch() {
+    return this.section('Status').getByRole('switch', { name: 'Job notifications', exact: true });
+  }
+
+  /** The line under the switch, such as "Silenced for this job only." once it is off. */
+  jobNotificationsHint(text) {
+    return this.section('Status').getByText(text, { exact: true });
+  }
+
+  /**
+   * Turns the job's notifications off with the switch and returns the PATCH
+   * /api/v1/jobs/<id>/notifications response. The wait starts before the click.
+   */
+  async turnOffJobNotifications() {
+    await expect(this.jobNotificationsSwitch).toBeChecked();
+    const [response] = await Promise.all([
+      this.page.waitForResponse(
+        response =>
+          response.request().method() === 'PATCH' &&
+          new URL(response.url()).pathname === `${API.jobs}/${this.id}/notifications`,
+        { timeout: TIMEOUTS.action },
+      ),
+      this.jobNotificationsSwitch.click(),
+    ]);
+    return response;
+  }
+
+  /**
+   * A toast message, such as "Dispatched". Toasts have the role status, so
+   * this doesn't also match the same words elsewhere on the page.
+   */
+  toast(text) {
+    return this.page.getByRole('status').getByText(text, { exact: true });
   }
 
   /**
