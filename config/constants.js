@@ -66,6 +66,17 @@ const API = {
   technicians: '/api/v1/technicians',
   /** GET: Settings > Communications > Technician Notifications, each message's text and email switch ({ jobBooked: { text, email, … } }). */
   technicianNotifications: '/api/v1/settings/technician-notifications',
+  /**
+   * POST builds an estimate on a job. GET /api/v1/estimates/<id> reads one, with its items, totals in cents,
+   * opportunity and created jobs. POST /api/v1/estimates/<id>/items adds a line; POST …/<id>/sell sells it.
+   */
+  estimates: '/api/v1/estimates',
+  /** GET: the pricebook search of the estimate's Add a Service panel (?q=<code>&kind=service). */
+  itemSearch: '/api/v1/invoices/item-search',
+  /** GET: Follow Up > Unsold Estimates, one row per opportunity (?from=&to=&stage=open). */
+  followUpOpportunities: '/api/v1/follow-up/opportunities',
+  /** GET: Follow Up > Sold Estimates, the sales waiting to be booked (?from=&to=). */
+  followUpSoldEstimates: '/api/v1/follow-up/sold-estimates',
 };
 
 const MESSAGES = {

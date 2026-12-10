@@ -30,6 +30,7 @@ Copy-Item .env.example .env.qa   # then fill in the logins
 | `npm run test:login` | Setup, then the `@login` tests |
 | `npx playwright test --grep @call-booking` | Setup, then the Call Booking tests (each run creates a customer in QA) |
 | `npx playwright test --grep @billing` | Setup, then the billing test (each run completes a job and records a $150.00 cash payment in QA) |
+| `npx playwright test --grep @estimates` | Setup, then the estimate test (each run books two jobs and sells a $95.00 estimate in QA) |
 | `npm run test:dispatch` | Setup, then only the dispatch test, with one worker. Run it on its own, after AUTO Technician 2 has been clocked out by hand (see Environments). Each run completes a same-day job with AUTO Technician 2, who stays clocked in. |
 | `npm run test:headed` | Everything except the dispatch test, with the browser visible |
 | `npm run auth` | Only the sign-in setup (refreshes the saved sessions) |
@@ -48,10 +49,12 @@ Every run ends with a **safety check** printed under the results (see Reports an
 - Each tenant (company) has its own subdomain, so a second tenant gets its own `.env` file.
 - `.env.qa` points at the automation tenant **BruceMech Automation QA** (`https://brucemech-qa-auto.crm.brucemech.com`, workspace `brucemech-qa-auto`) since 27 Nov 2026. Before that it was the shared manual QA tenant (`qa-tqm`). Its logins must be accounts of that tenant.
 - Saved sessions are kept in a folder per tenant host (`.auth/<host>/`). Changing `BM_BASE_URL` therefore never reuses another tenant's sessions; the next run signs in again. The auth pacer's budget (`.auth/auth-calls.<env>.json`) stays shared, because the server's limit may cover every tenant.
-- Setup the tests need in the tenant (`data/jobs.js`, `data/billing.js`). A new tenant needs the same:
+- Setup the tests need in the tenant (`data/jobs.js`, `data/billing.js`, `data/estimates.js`). A new tenant needs the same:
   - Business unit **BruceMech Automation QA**.
   - Job type **AUTO Service Call**: Normal priority, 2 hours, no business unit (so it is offered in all of them). It was created on 30 Nov 2026 for the job booking test, because the tenant had no job types. Without it, the test fails when it can't find the option.
   - General ledger account **4000 - Revenue - Income - Income** and payment type **Cash**: both come with a new tenant. The billing test puts its typed service line on that account and pays in cash.
+  - Pricebook service **AUTO-DIAG** "AUTO Diagnostic Service" (`data/estimates.js`), for the estimate test: a static $95.00 price, Taxable, general ledger account 4000 - Revenue - Income - Income, active in every business unit. Created by hand on 9 Dec 2026, because the tenant's Pricebook had no active services and an estimate line must come from it. Tests only pick it; they never change or deactivate it.
+  - **BruceMech Automation QA** in the estimate's "Sold by" list (Sold / Convert). It was the first name there on 9 Dec 2026.
   - **Customer Notifications and Technician Notifications all off** (Settings > Communications; checked 3 Dec 2026). Tests book and complete jobs, which would otherwise email or text the customer (booking confirmation, reminder, completion survey) and the technician.
   - Technician **AUTO Technician 2** (`data/dispatch.js`), for the dispatch test: Technician role, business unit BruceMech Automation QA, status Invited (never signed in). Set up by hand on 8 Dec 2026. AUTO Technician 3 is the second automation technician and AUTO Technician 1 a spare. Tests never dispatch the technician linked to the existing Technician login.
     - Before each run of the dispatch test the technician must be available, off a meal break and **not clocked in**. The test checks this before it creates anything and fails if not; it never changes the technician by hand.
@@ -108,10 +111,11 @@ Every run ends with a **safety check** printed under the results (see Reports an
   - The report notes each test's prefix as `test-data`, so a record in QA can be traced back to its test.
 - `testData.phone()` gives a fictional US number such as `(202) 555-0142` (555-0100 to 555-0199 are reserved for fiction). It is random and other testers use the same range, so check it isn't on a record yet before relying on that: `CallBookingPage.findUnusedPhone()` searches locations by phone first.
 - `data/customers.js` builds customer data from these (`residentialCustomer(testData)`) and formats addresses the way the customer page shows them.
-- **Records are kept for now.** Each Call Booking test, each customer test, the billing test and the dispatch test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2"; the contacts test adds an office phone to its customer; the contact-edit test adds one and then changes its number and memo.
+- **Records are kept for now.** Each Call Booking test, each customer test, the billing test, the dispatch test and the estimate test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2"; the contacts test adds an office phone to its customer; the contact-edit test adds one and then changes its number and memo.
   - The job booking test also books one job per run. The job stays Scheduled a week ahead, with no technician; it is noted as `created-job`. Cancelling hasn't been checked yet either.
   - The billing test also books a job, completes it and pays its invoice in cash. The job stays Completed and its invoice Paid, and the $150.00 cash payment is kept; they are noted as `created-job` and `created-payment`. The app offers Unapply and Delete Payment on a payment, but the test never uses them.
   - The dispatch test also books a job for later today, assigns, dispatches and arrives AUTO Technician 2 on its visit, and completes the job, which dates its $0 invoice. The job stays Completed, its visit Done and its invoice unpaid at $0; they are noted as `created-job`, `created-visit` and `created-invoice`. The technician stays clocked in: the test notes the clock as `technician-clock-after-complete` but doesn't check it.
+  - The estimate test also books a diagnostic job a week ahead, builds an estimate on it with the AUTO-DIAG line, sells it and books the line into a second job two weeks ahead. Both jobs stay Scheduled with no technician and their notifications off; the estimate stays Sold, its opportunity Won, and the second job's invoice keeps the $95.00 line. They are noted as `created-job` (twice) and `created-estimate`. Booking also creates a project holding both jobs, which the test neither notes nor checks. The test never unsells or dismisses the estimate.
 - Register how to undo every record a test creates:
   ```js
   const name = testData.name('Customer');
@@ -159,7 +163,9 @@ Why not wait for "network idle": Next.js loads the other pages in the background
 - Posting or exporting accounting batches (QuickBooks).
 - One-way settings: inventory tracking activation, the inventory tracking start date, unit-of-measure activation.
 - Saving Managed (billable) technicians.
-- Online payments (GoodLeap, Braintree).
+- Online payments (GoodLeap, Braintree), and an estimate's Apply for Financing.
+- On an estimate: Email this estimate, Print, Unsell, Dismiss and Delete.
+- Adding, editing or deactivating Pricebook items. The estimate test only picks AUTO-DIAG.
 - In the payment dialog: any payment type but Cash (the first one, "Email payment link (GoodLeap)", emails the customer), and Save & Add to Batch. On a recorded payment: Unapply, Delete Payment and refunds.
 - The ServiceTitan sandbox.
 - Clocking a technician in or out, editing time entries, and meal breaks. Arrive clocks the technician in by itself; that is the app's doing, and the dispatch test only reads the clock.
@@ -227,6 +233,7 @@ pages/JobPage.js            job record: title, links, tags, cards (Job details, 
 pages/AccountingInvoicesPage.js   Accounting > Invoices: search by invoice number, cells by column
 pages/CustomerPaymentsPage.js     Accounting > Customer Payments: search by payment number, cells by column
 pages/TechnicianNotificationsPage.js   Settings > Communications > Technician Notifications, read only: the settings it loads, the message boxes
+pages/EstimatePage.js       estimate record: header values, Estimate items (lines, checkboxes, Book New Job), Costing, Sale, Created jobs, Unsell's state; open() returns the saved estimate. Also the job's Build Estimate(s) dialog
 pages/components/AppShell.js   main navigation
 pages/components/CreateCustomerPanel.js   Call Booking's Create Customer dialog (manual address, Job Notifications boxes)
 pages/components/JobDetailsForm.js        Call Booking's Job Details and Book job
@@ -236,12 +243,15 @@ pages/components/AddServicePanel.js       the job's Invoice tab: Add a Service (
 pages/components/CompleteJobPanel.js      the job's Complete Job confirmation and panel
 pages/components/PaymentDialog.js         the payment dialog (Add a payment)
 pages/components/VisitCard.js             a visit's card on the job's Appointments tab: status, technicians, Assign, Dispatch, Arrive
+pages/components/EstimateServicePanel.js  the estimate's Add a Service panel (pricebook search and pick)
+pages/components/SellEstimateDialog.js    the estimate's "Who sold this estimate?" dialog (Sold / Convert)
 api/ApiClient.js            health check (signed-in calls come later)
 data/TestData.js            names, emails and fictional phones per run and test, cleanup register with ownership check
 data/customers.js           customer test data, the edit test's changes, the contacts test's phone, the contact-edit test's changes, address format
 data/jobs.js                job booking data (the tenant's job type and business unit), date and time formats
 data/billing.js             the billing test's typed service line and cash payment, money formats
 data/dispatch.js            the dispatch test's technician, and a visit time later today on the same date for the browser and the tenant
+data/estimates.js           the estimate test's pricebook service, Sold by, the estimate page's messages, the tenant's date
 utils/pageMonitor.js        failed API calls, page errors, expected failures, waitForApiToSettle
 utils/authPacer.js          keeps sign-in and refresh calls under the server's per-minute limit
 utils/artifactScanner.js    searches run output for logins and session tokens
@@ -256,6 +266,7 @@ tests/customers/            Edit customer saves new details and keeps the rest (
                             Edit contact methods adds a phone (checked in the request, the response, the saved contact methods and the side panel);
                             Edit contact methods updates a phone the test added (checked in the request, the response, the saved contact methods, the side panel and the dialog)
 tests/billing/              Bill and collect: a booked job gets a typed line, is completed and paid in cash (checked in the requests, the responses, the saved invoice, the job page, Accounting > Invoices and Customer Payments)
+tests/estimates/            Sell an estimate and book the sold work: a pricebook line is sold and booked into a new job (checked in the requests, the responses, the saved estimate, jobs and invoice, the estimate and job pages, and Follow Up > Unsold and Sold Estimates)
 tests/dispatch/             Same-day visit, not part of npm test: with Technician Notifications off, AUTO Technician 2 is assigned, dispatched and arrives, and the job is completed (checked in the requests, the responses, the toasts, the saved job and invoice, the job page, and the technician's clock after Arrive)
 ```
 

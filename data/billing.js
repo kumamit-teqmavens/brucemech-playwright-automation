@@ -51,4 +51,4 @@ function moneyLabel(cents) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 }
 
-module.exports = { typedServiceLine, cashPayment, moneyLabel };
+module.exports = { REVENUE_ACCOUNT, typedServiceLine, cashPayment, moneyLabel };
