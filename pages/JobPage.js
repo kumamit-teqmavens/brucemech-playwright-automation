@@ -2,6 +2,7 @@ const { expect } = require('@playwright/test');
 const { BasePage } = require('./BasePage');
 const { AddServicePanel } = require('./components/AddServicePanel');
 const { CompleteJobConfirmation } = require('./components/CompleteJobPanel');
+const { FollowUpJobPanel } = require('./components/FollowUpJobPanel');
 const { PaymentDialog } = require('./components/PaymentDialog');
 const { VisitCard } = require('./components/VisitCard');
 const { API, TIMEOUTS } = require('../config/constants');
@@ -63,6 +64,17 @@ class JobPage extends BasePage {
       .getByRole('main')
       .locator('section')
       .filter({ has: this.page.getByRole('heading', { name: heading, exact: true }) });
+  }
+
+  /**
+   * A badge next to the customer's name in the Overview tab's Bill to card, by
+   * its title: a recall or warranty job's link to its original job ("R",
+   * "Recall for #1039 · AUTO Service Call"), the original job's links back
+   * ("Recalled by #1040 · AUTO Service Call"), and "N/C" ("No Charge —
+   * excluded from conversion reporting"). Read on 10 Dec 2026.
+   */
+  billToBadge(title) {
+    return this.section('Bill to').getByTitle(title, { exact: true });
   }
 
   /** A value under "Job details": "Business unit", "Job type", "Priority", "Customer PO" … */
@@ -145,6 +157,19 @@ class JobPage extends BasePage {
     );
   }
 
+  /**
+   * Waits for the page's GET /api/v1/jobs/<id>/events response (?page=1&pageSize=25):
+   * the job's History, newest first, each event with its kind and detail. The
+   * page loads it when the History tab is opened, so start it with the click:
+   * `const [events] = await Promise.all([jobPage.waitForEvents(), jobPage.tab('History').click()])`.
+   */
+  waitForEvents() {
+    return this.page.waitForResponse(
+      response => response.request().method() === 'GET' && new URL(response.url()).pathname === `${API.jobs}/${this.id}/events`,
+      { timeout: TIMEOUTS.action },
+    );
+  }
+
   get jobActionsButton() {
     return this.page.getByRole('button', { name: 'Job actions', exact: true });
   }
@@ -157,6 +182,27 @@ class JobPage extends BasePage {
   /** An item of the open Job Actions or Invoice Actions menu. Its name ends with the hint shown under it, so it is matched by its start. */
   menuItem(name) {
     return this.page.getByRole('menuitem', { name: new RegExp(`^${escapeRegExp(name)}\\b`) });
+  }
+
+  /** Closes the open Job Actions or Invoice Actions menu without choosing anything. */
+  async closeMenu() {
+    await this.page.keyboard.press('Escape');
+    await expect(this.page.getByRole('menu')).toBeHidden();
+  }
+
+  /**
+   * Job Actions > Recall or Warranty (`action`) on a completed job. Returns the
+   * panel it opens, titled `panelTitle` ("Recall Job" or "Create Warranty").
+   * Nothing is saved yet. On a job that isn't completed both items are
+   * disabled, and the line under each says why (10 Dec 2026).
+   */
+  async openFollowUpJob(action, panelTitle) {
+    await this.jobActionsButton.click();
+    await expect(this.menuItem(action)).toBeEnabled();
+    await this.menuItem(action).click();
+    const panel = new FollowUpJobPanel(this.page, panelTitle);
+    await expect(panel.root).toBeVisible();
+    return panel;
   }
 
   get jobCompletedToast() {
@@ -178,6 +224,15 @@ class JobPage extends BasePage {
     const confirmation = new CompleteJobConfirmation(this.page, this.id);
     await expect(confirmation.root).toBeVisible();
     return confirmation;
+  }
+
+  /**
+   * A status chip in the Invoice tab's "Invoice #<n>" card, by its title:
+   * "Pending", "Needs review", and "N/C" on a No Charge job (10 Dec 2026). The
+   * same card has Print, SMS and Email; tests never use them.
+   */
+  invoiceChip(title) {
+    return this.section(/^Invoice #\d+$/).getByTitle(title, { exact: true });
   }
 
   /** The Invoice tab's Services card. Its heading counts the lines: "Services (1)". */
