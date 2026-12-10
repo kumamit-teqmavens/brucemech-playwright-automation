@@ -32,6 +32,7 @@ Copy-Item .env.example .env.qa   # then fill in the logins
 | `npx playwright test --grep @billing` | Setup, then the billing test (each run completes a job and records a $150.00 cash payment in QA) |
 | `npx playwright test --grep @estimates` | Setup, then the estimate test (each run books two jobs and sells a $95.00 estimate in QA) |
 | `npx playwright test --grep @recall` | Setup, then the recall test (each run completes a job and books a No Charge recall job and warranty job from it in QA) |
+| `npx playwright test --grep @visits` | Setup, then the visit test (each run books a job, moves its visit and adds a return visit in QA) |
 | `npm run test:dispatch` | Setup, then only the dispatch test, with one worker. Run it on its own, after AUTO Technician 2 has been clocked out by hand (see Environments). Each run completes a same-day job with AUTO Technician 2, who stays clocked in. |
 | `npm run test:headed` | Everything except the dispatch test, with the browser visible |
 | `npm run auth` | Only the sign-in setup (refreshes the saved sessions) |
@@ -112,12 +113,13 @@ Every run ends with a **safety check** printed under the results (see Reports an
   - The report notes each test's prefix as `test-data`, so a record in QA can be traced back to its test.
 - `testData.phone()` gives a fictional US number such as `(202) 555-0142` (555-0100 to 555-0199 are reserved for fiction). It is random and other testers use the same range, so check it isn't on a record yet before relying on that: `CallBookingPage.findUnusedPhone()` searches locations by phone first.
 - `data/customers.js` builds customer data from these (`residentialCustomer(testData)`) and formats addresses the way the customer page shows them.
-- **Records are kept for now.** Each Call Booking test, each customer test, the billing test, the dispatch test, the estimate test and the recall test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2"; the contacts test adds an office phone to its customer; the contact-edit test adds one and then changes its number and memo.
+- **Records are kept for now.** Each Call Booking test, each customer test, the billing test, the dispatch test, the estimate test, the recall test and the visit test create one customer per run and don't clean it up: deactivation hasn't been checked yet. The test notes it as `created-customer` (number, id and name). The edit test renames its customer to "… Customer 2"; the contacts test adds an office phone to its customer; the contact-edit test adds one and then changes its number and memo.
   - The job booking test also books one job per run. The job stays Scheduled a week ahead, with no technician; it is noted as `created-job`. Cancelling hasn't been checked yet either.
   - The billing test also books a job, completes it and pays its invoice in cash. The job stays Completed and its invoice Paid, and the $150.00 cash payment is kept; they are noted as `created-job` and `created-payment`. The app offers Unapply and Delete Payment on a payment, but the test never uses them.
   - The dispatch test also books a job for later today, assigns, dispatches and arrives AUTO Technician 2 on its visit, and completes the job, which dates its $0 invoice. The job stays Completed, its visit Done and its invoice unpaid at $0; they are noted as `created-job`, `created-visit` and `created-invoice`. The technician stays clocked in: the test notes the clock as `technician-clock-after-complete` but doesn't check it.
   - The estimate test also books a diagnostic job a week ahead, builds an estimate on it with the AUTO-DIAG line, sells it and books the line into a second job two weeks ahead. Both jobs stay Scheduled with no technician and their notifications off; the estimate stays Sold, its opportunity Won, and the second job's invoice keeps the $95.00 line. They are noted as `created-job` (twice) and `created-estimate`. Booking also creates a project holding both jobs, which the test neither notes nor checks. The test never unsells or dismisses the estimate.
   - The recall test also books a job a week ahead and completes it before its visit, then books a recall job and a warranty job from it with Job Actions, two weeks ahead. The original job stays Completed, its visit Unused and its $0 invoice dated; the recall and warranty jobs stay Scheduled with no technician and their notifications off, as No Charge jobs with $0 invoices. They are noted as `created-job` (three times). The test never uses Call Booking's Recall and Warranty, Lead, or the invoices' Print, SMS and Email.
+  - The visit test also books a job a week ahead, moves its visit to the next day (14:00–16:30, with special instructions) and adds a return visit a week after that (09:00, with special instructions). The job stays Scheduled with its notifications off, and both visits stay unassigned, so they show on the Schedule and in the Dispatch board's Unassigned list. They are noted as `created-job` and `created-visit` (twice). The test never clicks the edit panel's Delete, Assign or the visit's Appointment actions; the Add appointment panel's booking confirmation box is disabled while the tenant's booking confirmation texts are off, and the test checks that.
 - Register how to undo every record a test creates:
   ```js
   const name = testData.name('Customer');
@@ -231,7 +233,8 @@ pages/BasePage.js           open, waitForReady, readyMarker, expectNoErrorScreen
 pages/LoginPage.js          signInAs (real logins, recording guard), signIn (made-up values)
 pages/CallBookingPage.js    location search (by phone), New Customer, call card and selected location, Job Details
 pages/CustomerPage.js       customer record: name, type, header details, contact methods, additional info, Edit customer, Edit contact methods; open() returns the saved customer
-pages/JobPage.js            job record: title, links, tags, cards (Job details, Status, Job summary, Bill to badges), Job notifications switch, toasts, visits and visit cards, Invoice tab (Services, Totals, status chips), History's events, Complete Job, Recall and Warranty, Add a payment; open() returns the saved job
+pages/JobPage.js            job record: title, links, tags, the header's visit count, cards (Job details, Status, Job summary, Bill to badges), Job notifications switch, toasts, visits and visit cards, Add Appointment, Invoice tab (Services, Totals, status chips), History's events, Complete Job, Recall and Warranty, Add a payment; open() returns the saved job
+pages/SchedulePage.js       Schedule: the week shown and its GET /api/v1/appointments response, Next week until a date's week
 pages/AccountingInvoicesPage.js   Accounting > Invoices: search by invoice number, cells by column
 pages/CustomerPaymentsPage.js     Accounting > Customer Payments: search by payment number, cells by column
 pages/TechnicianNotificationsPage.js   Settings > Communications > Technician Notifications, read only: the settings it loads, the message boxes
@@ -244,7 +247,8 @@ pages/components/ContactMethodsPanel.js   the customer page's Edit Contact Metho
 pages/components/AddServicePanel.js       the job's Invoice tab: Add a Service (typed lines)
 pages/components/CompleteJobPanel.js      the job's Complete Job confirmation and panel
 pages/components/PaymentDialog.js         the payment dialog (Add a payment)
-pages/components/VisitCard.js             a visit's card on the job's Appointments tab: status, technicians, Assign, Dispatch, Arrive
+pages/components/VisitCard.js             a visit's card on the job's Appointments tab: position ("1 of 2"), status, values, technicians, Assign, Edit appointment, Dispatch, Arrive
+pages/components/AppointmentPanel.js      the job's Edit appointment and Add appointment panels (dates, times, End Time, instructions, Delete's state, booking confirmation box)
 pages/components/EstimateServicePanel.js  the estimate's Add a Service panel (pricebook search and pick)
 pages/components/SellEstimateDialog.js    the estimate's "Who sold this estimate?" dialog (Sold / Convert)
 pages/components/FollowUpJobPanel.js      the job's Recall Job and Create Warranty panels (Job Actions > Recall or Warranty)
@@ -256,6 +260,7 @@ data/billing.js             the billing test's typed service line and cash payme
 data/dispatch.js            the dispatch test's technician, and a visit time later today on the same date for the browser and the tenant
 data/estimates.js           the estimate test's pricebook service, Sold by, the estimate page's messages, the tenant's date
 data/recalls.js             the recall test's follow-up jobs (what the menu, the panels and the badges say), No Charge's wording, its three jobs' dates
+data/visits.js              the visit test's job, move and return visit (dates and times), what the appointment panels, cards and toasts say, the History event kinds
 utils/pageMonitor.js        failed API calls, page errors, expected failures, waitForApiToSettle
 utils/authPacer.js          keeps sign-in and refresh calls under the server's per-minute limit
 utils/artifactScanner.js    searches run output for logins and session tokens
@@ -272,6 +277,7 @@ tests/customers/            Edit customer saves new details and keeps the rest (
 tests/billing/              Bill and collect: a booked job gets a typed line, is completed and paid in cash (checked in the requests, the responses, the saved invoice, the job page, Accounting > Invoices and Customer Payments)
 tests/estimates/            Sell an estimate and book the sold work: a pricebook line is sold and booked into a new job (checked in the requests, the responses, the saved estimate, jobs and invoice, the estimate and job pages, and Follow Up > Unsold and Sold Estimates)
 tests/recalls/              Recall and warranty: a completed job gets a recall job and a warranty job, both No Charge (checked in the requests, the responses, the panels, the saved jobs and invoices, the job pages and the History)
+tests/visits/               Reschedule and return visit: a booked visit is moved after two refused saves, and a return visit is added (checked in the requests, the responses, the panels, the cards and counts, the saved job, the History and the Schedule)
 tests/dispatch/             Same-day visit, not part of npm test: with Technician Notifications off, AUTO Technician 2 is assigned, dispatched and arrives, and the job is completed (checked in the requests, the responses, the toasts, the saved job and invoice, the job page, and the technician's clock after Arrive)
 ```
 

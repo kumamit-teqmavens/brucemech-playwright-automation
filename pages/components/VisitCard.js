@@ -1,4 +1,5 @@
 const { expect } = require('@playwright/test');
+const { AppointmentPanel } = require('./AppointmentPanel');
 const { API, TIMEOUTS } = require('../../config/constants');
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -29,6 +30,10 @@ const technicianText = name => new RegExp(`${escapeRegExp(name)}(?!\\d)`);
 //   /api/v1/appointments/<id>/dispatch or /arrive {technicianIds}.
 // - Actions that don't apply are disabled, and the title of the item's wrapper
 //   says why.
+// - Read again on 10 Dec 2026 (job #1048): the header row's position reads "1
+//   of 2" once the job has two visits; the list's Duration reads "2h" or "2h
+//   30m"; special instructions show as a line under the list. Edit
+//   appointment opens the Edit appointment panel (AppointmentPanel).
 class VisitCard {
   /**
    * @param {import('../JobPage').JobPage} jobPage
@@ -50,6 +55,31 @@ class VisitCard {
   /** The status in the card's header row, such as "Dispatched". */
   status(name) {
     return this.jobPage.visit(this.number).getByText(name, { exact: true });
+  }
+
+  /** The visit's place among the job's visits, in the header row: "1 of 2". */
+  get position() {
+    return this.jobPage.visit(this.number).getByText(/^\d+ of \d+$/);
+  }
+
+  /** A value in the card's list: "Start Date", "Start Time", "End Time" or "Duration". */
+  value(label) {
+    return this.root
+      .locator('dl > div')
+      .filter({ has: this.page.getByRole('term').filter({ hasText: new RegExp(`^${escapeRegExp(label)}$`) }) })
+      .getByRole('definition');
+  }
+
+  get editButton() {
+    return this.root.getByRole('button', { name: 'Edit appointment', exact: true });
+  }
+
+  /** Edit appointment. Returns the Edit appointment panel; nothing is saved until its Save Changes. */
+  async openEdit() {
+    await this.editButton.click();
+    const panel = new AppointmentPanel(this.page, `Edit appointment ${this.number}`, { appointmentId: this.appointmentId });
+    await expect(panel.root).toBeVisible();
+    return panel;
   }
 
   /** A technician on the visit: the menu button named after them. */

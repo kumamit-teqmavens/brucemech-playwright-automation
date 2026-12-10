@@ -42,7 +42,7 @@ const API = {
   locations: '/api/v1/locations',
   /** POST books a job from a Call Booking call card. */
   bookJob: '/api/v1/calls/book',
-  /** GET /api/v1/jobs/<id> returns a job with its appointments. */
+  /** GET /api/v1/jobs/<id> returns a job with its appointments. POST /api/v1/jobs/<id>/appointments adds a visit (Add Appointment). */
   jobs: '/api/v1/jobs',
   /** PATCH /api/v1/contacts/<id> saves a changed contact method. New ones go to POST /api/v1/customers/<id>/contacts. */
   contacts: '/api/v1/contacts',
@@ -60,7 +60,10 @@ const API = {
   dashboardData: '/api/v1/dashboard/data',
   /** GET: the Reports list. Its search sends ?q=<text>. */
   reports: '/api/v1/reports',
-  /** POST /api/v1/appointments/<id>/technicians, /dispatch and /arrive, each with {technicianIds}: a visit's Assign, Dispatch and Arrive. */
+  /**
+   * POST /api/v1/appointments/<id>/technicians, /dispatch and /arrive, each with {technicianIds}: a visit's Assign, Dispatch and Arrive.
+   * PATCH /api/v1/appointments/<id> saves the Edit appointment panel. GET ?from=&to= lists the Schedule's visits for a range of dates.
+   */
   appointments: '/api/v1/appointments',
   /** GET: the tenant's technicians, with availability and clockedInAt. Call Booking and the job page load it; the job page also asks for ?businessUnitId=. */
   technicians: '/api/v1/technicians',

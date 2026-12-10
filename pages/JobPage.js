@@ -1,6 +1,7 @@
 const { expect } = require('@playwright/test');
 const { BasePage } = require('./BasePage');
 const { AddServicePanel } = require('./components/AddServicePanel');
+const { AppointmentPanel } = require('./components/AppointmentPanel');
 const { CompleteJobConfirmation } = require('./components/CompleteJobPanel');
 const { FollowUpJobPanel } = require('./components/FollowUpJobPanel');
 const { PaymentDialog } = require('./components/PaymentDialog');
@@ -101,11 +102,27 @@ class JobPage extends BasePage {
 
   /**
    * A visit's whole card on the Appointments tab, by its number ("#1027-1") and
-   * its appointment id: its status, its technicians, and Assign, Dispatch and
-   * Arrive.
+   * its appointment id: its status, values and technicians, and Assign, Edit
+   * appointment, Dispatch and Arrive.
    */
   visitCard(number, appointmentId) {
     return new VisitCard(this, { number, appointmentId });
+  }
+
+  /** The header's count of visits, such as "2 appointments" (10 Dec 2026). */
+  get appointmentCount() {
+    return this.page.getByRole('main').getByText(/^\d+ appointments?$/);
+  }
+
+  /**
+   * The Appointments tab's Add Appointment. Returns the Add appointment panel;
+   * nothing is saved until its Schedule Appointment.
+   */
+  async openAddAppointment() {
+    await this.section(/^\d+ visits?$/).getByRole('button', { name: 'Add Appointment', exact: true }).click();
+    const panel = new AppointmentPanel(this.page, 'Add appointment', { jobId: this.id });
+    await expect(panel.root).toBeVisible();
+    return panel;
   }
 
   /** The Status card's "Job notifications" switch. A new job starts with it on. */
