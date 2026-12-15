@@ -74,6 +74,16 @@ class CallBookingPage extends BasePage {
     return this.page.getByRole('button', { name: new RegExp(`^${start},? ${escapeRegExp(`${state} ${zip}`)}$`) });
   }
 
+  /**
+   * The line above the job details once Book New Job comes from a project
+   * (15 Dec 2026): "This job will be attached to project #1002. Its service
+   * location is fixed to the project's." Its "project #1002" links to the
+   * project.
+   */
+  projectBanner(projectNumber) {
+    return this.page.getByRole('main').getByText(`This job will be attached to project #${projectNumber}.`);
+  }
+
   /** Searches service locations by phone and returns how many match, from the search response. */
   async countLocationsWithPhone(phone) {
     const digits = phoneDigits(phone);

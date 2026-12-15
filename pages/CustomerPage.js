@@ -2,6 +2,7 @@ const { expect } = require('@playwright/test');
 const { BasePage } = require('./BasePage');
 const { EditCustomerPanel } = require('./components/EditCustomerPanel');
 const { ContactMethodsPanel } = require('./components/ContactMethodsPanel');
+const { CreateProjectDialog } = require('./components/CreateProjectDialog');
 const { API, TIMEOUTS } = require('../config/constants');
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -132,6 +133,57 @@ class CustomerPage extends BasePage {
   /** A line under Additional Info, such as "Allow AR". A ticked one reads "✓Allow AR". */
   additionalInfo(label) {
     return this.detailsPanel.getByText(label, { exact: true }).locator('..');
+  }
+
+  /**
+   * The Projects card: its title, Create Project, and a table with a row per
+   * project. Its <section> has the id "projects" (15 Dec 2026).
+   */
+  get projectsSection() {
+    return this.page.getByRole('main').locator('section#projects');
+  }
+
+  /** The Projects card's title, a button that counts the projects: "Projects 1". */
+  get projectsTitle() {
+    return this.projectsSection.getByRole('button', { name: /^Projects\s*\d+$/ });
+  }
+
+  /**
+   * A project's row in the Projects card, by its number (link "#1002" to the
+   * project). Cells: name, type, status, business units, manager, start date,
+   * target completion and the number of jobs.
+   */
+  projectRow(number) {
+    return this.projectsSection.getByRole('row').filter({ has: this.page.getByRole('link', { name: `#${number}`, exact: true }) });
+  }
+
+  /** The Jobs card's row of a job, by its number (link "#1054" to the job). Its <section> has the id "jobs". */
+  jobRow(number) {
+    return this.page
+      .getByRole('main')
+      .locator('section#jobs')
+      .getByRole('row')
+      .filter({ has: this.page.getByRole('link', { name: `#${number}`, exact: true }) });
+  }
+
+  /** The Projects card's Create Project. Nothing is saved until the dialog's Next. */
+  async openCreateProject() {
+    await this.projectsSection.getByRole('button', { name: 'Create Project', exact: true }).click();
+    const dialog = new CreateProjectDialog(this.page, this.id);
+    await expect(dialog.root).toBeVisible();
+    return dialog;
+  }
+
+  /**
+   * Waits for the page's GET /api/v1/customers/<id>/projects response (?page=1):
+   * the customer's projects ({ data, meta: { total } }). Start it with open():
+   * `const [projects] = await Promise.all([customerPage.waitForProjects(), customerPage.open()])`.
+   */
+  waitForProjects() {
+    return this.page.waitForResponse(
+      response => response.request().method() === 'GET' && new URL(response.url()).pathname === `${API.customers}/${this.id}/projects`,
+      { timeout: TIMEOUTS.navigation },
+    );
   }
 }
 

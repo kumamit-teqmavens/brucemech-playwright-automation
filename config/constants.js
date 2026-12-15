@@ -46,6 +46,12 @@ const API = {
   jobs: '/api/v1/jobs',
   /** PATCH /api/v1/contacts/<id> saves a changed contact method. New ones go to POST /api/v1/customers/<id>/contacts. */
   contacts: '/api/v1/contacts',
+  /**
+   * GET /api/v1/projects/<id> reads a project; PATCH saves Edit Project's changed fields. …/<id>/jobs: GET lists the project's jobs,
+   * POST {jobId} attaches one. …/<id>/appointments, …/<id>/history and …/<id>/attachable-jobs: GET. A customer's projects are at
+   * /api/v1/customers/<id>/projects (GET; POST {locationId} creates one).
+   */
+  projects: '/api/v1/projects',
   /** POST /api/v1/invoices/<id>/items adds a line to a job's invoice. GET /api/v1/jobs/<id>/invoice reads that invoice. */
   invoices: '/api/v1/invoices',
   /** POST records a payment and applies it to invoices (the payment dialog's Save payment). */
